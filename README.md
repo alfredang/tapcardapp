@@ -53,8 +53,9 @@ beside the QR scan. Website, landline and LinkedIn go into the contact's notes.
 
 ### Share & settings (mobile-first)
 
-- **Smart QR** — switch between **WhatsApp** (scanning opens a chat with you, your card
-  underneath), **LinkedIn** and your **card link**; the default lives in Settings.
+- **Smart QR** — switch between **WhatsApp** (scanning opens a chat with you, pre-filled with
+  *"Hi Alfred, I have added your contact to my WhatsApp."*), **LinkedIn** (opens your profile on
+  Connect) and your **card link**; the default lives in Settings.
 - **Country code** — local numbers like `9698 3731` get your dialling code, so WhatsApp,
   `tel:` links and vCards connect internationally instead of failing as "invalid number".
 - **Card design** — all 20 designs plus a colour scheme, with a live preview; a picked colour

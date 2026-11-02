@@ -51,9 +51,9 @@ final class CardSharingTests: XCTestCase {
         var details = BusinessCard(); details.fullName = "Dr. Jordan Avery"; details.mobile = "9123 4567"; details.linkedin = "jordanavery"
         let card = SavedCard(id:"1", fullName:"Jordan", company:"", slug:"jordan", url:"https://tapcard.example/c/jordan?ref=mobile", createdAt:Date(), details:details)
         let whatsapp = CardQRTarget(card:card, mode:.whatsapp, preferences: prefs("65"))
-        XCTAssertEqual(whatsapp.url, "https://wa.me/6591234567?text=Hi%20Jordan%2C%20I%20scanned%20your%20Tapcard.")
+        XCTAssertEqual(whatsapp.url, "https://wa.me/6591234567?text=Hi%20Jordan%2C%20I%20have%20added%20your%20contact%20to%20my%20WhatsApp.")
         let items = URLComponents(string:whatsapp.url!)!.queryItems!
-        XCTAssertEqual(items, [URLQueryItem(name:"text", value:"Hi Jordan, I scanned your Tapcard.")])
+        XCTAssertEqual(items, [URLQueryItem(name:"text", value:"Hi Jordan, I have added your contact to my WhatsApp.")])
         XCTAssertEqual(whatsapp.whatsappNumber, "+65 9123 4567")
         let linkedin = CardQRTarget(card:card, mode:.linkedin, preferences: prefs("65"))
         XCTAssertEqual(linkedin.url,"https://www.linkedin.com/in/jordanavery")

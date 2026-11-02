@@ -48,13 +48,15 @@ struct CardQRTarget {
         }
     }
 
-    /// "https://wa.me/6596983731?text=Hi%20Alfred%2C%20I%20scanned%20your%20Tapcard."
+    /// "https://wa.me/6596983731?text=Hi%20Alfred%2C%20I%20have%20added%20your%20contact%20to%20my%20WhatsApp."
     /// Same as the web's share panel (src/lib/whatsapp.ts → whatsappChatQr).
     static func chatURL(digits: String, name: String) -> String {
         let honorifics: Set<String> = ["dr", "mr", "mrs", "ms", "mdm", "miss", "prof", "er", "ir"]
         let first = name.trimmed.split(separator: " ").map(String.init)
             .first { !honorifics.contains($0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))) } ?? ""
-        let intro = first.isEmpty ? "Hi, I scanned your Tapcard." : "Hi \(first), I scanned your Tapcard."
+        let intro = first.isEmpty
+            ? "Hi, I have added your contact to my WhatsApp."
+            : "Hi \(first), I have added your contact to my WhatsApp."
         let text = intro.addingPercentEncoding(withAllowedCharacters: Self.unreserved) ?? ""
         return "https://wa.me/\(digits)?text=\(text)"
     }
