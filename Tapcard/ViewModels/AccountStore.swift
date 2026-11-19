@@ -30,6 +30,66 @@ final class AccountStore {
 
     var isSignedIn: Bool { token != nil }
 
+    /// Why the app is back on the sign-in screen (an expired session), shown
+    /// there until the next sign-in.
+    private(set) var sessionNotice: String?
+
+    /// A contact whose save was cut short by an expired session. Its form
+    /// reopens after sign-in, so a scanned card is never lost.
+    var pendingContact: Contact?
+
+    private let tokenRefreshedKey = "tapcard.tokenRefreshedAt"
+
+    /// The server rejected the token: back to sign-in, keeping the cards and
+    /// settings cached on this device. Ignored for a token that is no longer
+    /// the session's (a late reply to a previous sign-in).
+    func expireSession(rejected: String? = nil) {
+        guard !DemoSupport.seedCards, let token else { return }
+        if let rejected, rejected != token { return }
+        cardsGeneration += 1
+        self.token = nil
+        biometricEnabled = false
+        KeychainStore.delete("biometricToken")
+        KeychainStore.delete("token")
+        UserDefaults.standard.removeObject(forKey: tokenRefreshedKey)
+        sessionNotice = APIError.sessionExpiredMessage
+    }
+
+    /// Renew the session's token, at most once a day. A failure other than a
+    /// rejected token (offline, server down) keeps the current one.
+    func refreshSession() async {
+        guard let token, !DemoSupport.seedCards else { return }
+        let last = UserDefaults.standard.double(forKey: tokenRefreshedKey)
+        guard Date().timeIntervalSince1970 - last > 86_400 else { return }
+        guard let result = try? await TapcardAPI.refreshToken(token: token),
+              self.token == token else { return }
+        self.token = result.token
+        if biometricEnabled {
+            try? KeychainStore.setBiometricToken(result.token)
+        } else {
+            KeychainStore.set(result.token, for: "token")
+        }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: tokenRefreshedKey)
+    }
+
+    /// Create or update a contact. A session that expires mid-save keeps the
+    /// contact as `pendingContact` before the error reaches the form.
+    func saveContact(_ contact: Contact) async throws -> Contact {
+        guard let token else {
+            pendingContact = contact
+            throw APIError.sessionExpired
+        }
+        do {
+            let saved = contact.id.isEmpty
+                ? try await TapcardAPI.createContact(token: token, contact)
+                : try await TapcardAPI.updateContact(token: token, contact)
+            return saved
+        } catch APIError.sessionExpired {
+            pendingContact = contact
+            throw APIError.sessionExpired
+        }
+    }
+
     /// Synced account preferences (Settings → Sharing). Cached so the QR and
     /// phone links are right offline; refreshed from the server on launch.
     private(set) var preferences = UserPreferences()
@@ -66,6 +126,7 @@ final class AccountStore {
         defer { isUnlocking = false }
         let context = try await BiometricAuthService.authenticate()
         token = try KeychainStore.biometricToken(context: context)
+        await refreshSession()
         await refreshServerCards()
         await refreshPreferences()
     }
@@ -74,6 +135,13 @@ final class AccountStore {
     private let emailKey = "tapcard.email"
 
     init() {
+        // The store lives as long as the app, so the observer is never removed.
+        _ = NotificationCenter.default.addObserver(
+            forName: .tapcardSessionExpired, object: nil, queue: .main
+        ) { [weak self] note in
+            let rejected = note.object as? String
+            MainActor.assumeIsolated { self?.expireSession(rejected: rejected) }
+        }
         if DemoSupport.seedCards {
             email = "jordan@lumen.studio"
             token = "demo-token"
@@ -84,7 +152,7 @@ final class AccountStore {
         }
         email = UserDefaults.standard.string(forKey: emailKey)
         biometricEnabled = KeychainStore.hasBiometricToken
-        token = biometricEnabled ? nil : KeychainStore.get("token")
+        token = biometricEnabled ? nil : (DemoSupport.testToken ?? KeychainStore.get("token"))
         userName = UserDefaults.standard.string(forKey: "tapcard.userName")
         if let data = UserDefaults.standard.data(forKey: preferencesKey),
            let saved = try? JSONDecoder().decode(UserPreferences.self, from: data) {
@@ -101,6 +169,8 @@ final class AccountStore {
         cardsGeneration += 1
         KeychainStore.delete("biometricToken")
         biometricEnabled = false
+        sessionNotice = nil
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: tokenRefreshedKey)
         token = result.token
         userName = result.name
         email = result.email ?? email
@@ -343,6 +413,9 @@ final class AccountStore {
         cardsGeneration += 1
         biometricEnabled = false
         KeychainStore.delete("biometricToken")
+        sessionNotice = nil
+        pendingContact = nil
+        UserDefaults.standard.removeObject(forKey: tokenRefreshedKey)
         email = nil
         token = nil
         userName = nil

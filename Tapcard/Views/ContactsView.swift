@@ -50,9 +50,7 @@ struct ContactsView: View {
                 }
             }
             .sheet(item: $editingContact) { contact in
-                ContactEditSheet(contact: contact) { saved in
-                    await save(contact: saved, isNew: contact.id.isEmpty)
-                }
+                ContactEditSheet(contact: contact) { try await save(contact: $0) }
             }
             .sheet(isPresented: $showQRScanner) {
                 QRScanView { scanned in
@@ -187,20 +185,13 @@ struct ContactsView: View {
         isLoading = false
     }
 
-    private func save(contact: Contact, isNew: Bool) async {
-        guard let token = account.token else { return }
-        do {
-            if isNew {
-                let created = try await TapcardAPI.createContact(token: token, contact)
-                contacts.insert(created, at: 0)
-            } else {
-                let updated = try await TapcardAPI.updateContact(token: token, contact)
-                if let idx = contacts.firstIndex(where: { $0.id == updated.id }) {
-                    contacts[idx] = updated
-                }
-            }
-        } catch {
-            errorMessage = error.localizedDescription
+    /// Throws so the form stays up with the error and nothing typed is lost.
+    private func save(contact: Contact) async throws {
+        let saved = try await account.saveContact(contact)
+        if let idx = contacts.firstIndex(where: { $0.id == saved.id }) {
+            contacts[idx] = saved
+        } else {
+            contacts.insert(saved, at: 0)
         }
     }
 
@@ -286,7 +277,11 @@ struct ContactEditSheet: View {
                                 try await onSave(contact)
                                 dismiss()
                             } catch {
-                                saveError = error.localizedDescription
+                                // An expired session takes the app to sign-in,
+                                // which says why; the contact reopens after.
+                                if case APIError.sessionExpired = error {} else {
+                                    saveError = error.localizedDescription
+                                }
                                 isSaving = false
                             }
                         }

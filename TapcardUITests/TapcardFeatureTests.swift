@@ -21,6 +21,47 @@ final class TapcardFeatureTests: XCTestCase {
         capture(app, name: "Card and QR")
     }
     @MainActor
+    func testExpiredSessionReturnsToSignInWithAReason() {
+        let app = XCUIApplication()
+        app.launchEnvironment["TAPCARD_TEST_TOKEN"] = "expired.session.token"
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Your session has expired. Please sign in again."]
+            .waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Log in"].exists)
+        XCTAssertFalse(app.staticTexts["Unauthorized"].exists)
+        capture(app, name: "Session expired")
+    }
+    @MainActor
+    func testAppearanceSwitchesBetweenSystemLightAndDark() {
+        let app = XCUIApplication()
+        app.launchEnvironment["TAPCARD_DEMO"] = "1"
+        app.launch()
+        capture(app, name: "Appearance cards default")
+        app.tabBars.buttons["Settings"].tap()
+        let dark = app.buttons["Dark"].firstMatch
+        if !dark.waitForExistence(timeout: 5) { app.swipeUp() }
+        XCTAssertTrue(dark.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["System"].firstMatch.isSelected, "System is the default")
+        dark.tap()
+        capture(app, name: "Appearance settings dark")
+        app.tabBars.buttons["Cards"].tap()
+        capture(app, name: "Appearance cards dark")
+        app.tabBars.buttons["Contacts"].tap()
+        app.navigationBars.buttons["Add"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["New contact"].waitForExistence(timeout: 5))
+        capture(app, name: "Appearance contact form dark")
+        app.buttons["Cancel"].tap()
+        app.tabBars.buttons["Planner"].tap()
+        capture(app, name: "Appearance planner dark")
+        app.tabBars.buttons["Analytics"].tap()
+        capture(app, name: "Appearance analytics dark")
+        app.tabBars.buttons["Settings"].tap()
+        app.buttons["Light"].firstMatch.tap()
+        capture(app, name: "Appearance settings light")
+        app.buttons["System"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["System"].firstMatch.isSelected)
+    }
+    @MainActor
     func testScanAsksWhoseCardAndOffersContacts() {
         let app = XCUIApplication()
         app.launchEnvironment["TAPCARD_DEMO"] = "1"

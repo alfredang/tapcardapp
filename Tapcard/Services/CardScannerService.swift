@@ -47,7 +47,9 @@ struct CardScannerView: View {
         }
         .task { await model.start() }
         .onDisappear { model.stop() }
-        .preferredColorScheme(.dark)
+        // Dark for the camera only. Not `preferredColorScheme`: that sticks to
+        // the whole cover, so the contact form after the scan came up dark.
+        .environment(\.colorScheme, .dark)
         .statusBarHidden()
     }
 

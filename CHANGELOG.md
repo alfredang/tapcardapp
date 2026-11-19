@@ -3,6 +3,34 @@
 All notable changes to Tapcard (iOS) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
+## [1.6.8] — 2026-11-19 · build 18
+
+### Fixed
+- **Saving a scanned card no longer fails with "Unauthorized".** The sign-in
+  token lasts 30 days and the app never noticed when it lapsed, so every save
+  was refused. Now an expired session returns to sign-in with the reason
+  ("Your session has expired. Please sign in again."), and a contact you were
+  saving, scanned or typed, reopens after you sign in so nothing is lost.
+- Opening the app renews the session (`POST /api/mobile/token/refresh`, at most
+  once a day), so people who use the app stay signed in.
+- The contact form after a card scan no longer comes up dark in a light app:
+  the camera screen's dark setting was leaking into the form.
+- Adding or editing a contact by hand keeps the form open when the save fails,
+  instead of closing it and losing what was typed.
+
+### Added
+- Settings → **Appearance**: System (the default), Light or Dark. The app has
+  a dark palette matching the website's dark theme. Card designs keep their
+  own colours. Kept on the device.
+
+### App Store
+- 2026-11-19: 1.6.8 (18) submitted for review.
+
+## [1.6.7] — 2026-11-02 · build 17
+
+### Changed
+- WhatsApp QR intro reads "I have added your contact to my WhatsApp".
+
 ## [1.6.6] — 2026-10-29 · build 16
 
 ### Fixed

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var biometricError: String?
     @State private var changingBiometrics = false
     @State private var preferenceError: String?
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
     var body: some View {
         Form {
@@ -83,6 +84,21 @@ struct SettingsView: View {
                 Text("Sharing")
             } footer: {
                 Text("Local numbers on your card get +\(account.preferences.countryCode) added, so anyone who scans your QR lands in a WhatsApp chat with you — or, with your WhatsApp QR added, saves you as a contact. Synced with your account — also at tapcard.tertiaryinfotech.com/settings.")
+            }
+
+            Section {
+                Picker(selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Text(option.label).tag(option)
+                    }
+                } label: {
+                    Label("Theme", systemImage: "circle.lefthalf.filled")
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Appearance")
+            } footer: {
+                Text("System follows your iPhone's light or dark setting. Your card designs keep their own colours.")
             }
 
             if account.isSignedIn {

@@ -49,10 +49,6 @@ struct ContactScanFlowView: View {
     }
 
     private func save(_ contact: Contact) async throws {
-        guard let token = account.token else {
-            throw APIError.server("Sign in to save contacts.")
-        }
-        let created = try await TapcardAPI.createContact(token: token, contact)
-        onSaved(created)
+        onSaved(try await account.saveContact(contact))
     }
 }

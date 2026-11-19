@@ -1,25 +1,33 @@
 import SwiftUI
 
-/// The Tapcard design system — a 1:1 port of the web app's `globals.css`
-/// light theme (tapcard.tertiaryinfotech.com). The site is light-by-default
-/// with a violet primary, coral accent and teal highlight; the app locks to
-/// light so both surfaces look identical.
+/// The Tapcard design system — a port of the web app's `globals.css`
+/// (tapcard.tertiaryinfotech.com): a violet primary, coral accent and teal
+/// highlight, in the site's light and dark palettes. Which one shows follows
+/// Settings → Appearance (System / Light / Dark).
 ///
 /// Hex values are the sRGB equivalents of the site's HSL custom properties.
 enum Theme {
     // Neutrals — `--background` … `--input`
-    static let background = Color(hex: "#FCFBFF")       // hsl(270 60% 99%)
-    static let surface = Color(hex: "#FFFFFF")          // hsl(0 0% 100%)
-    static let surface2 = Color(hex: "#F7F4FB")         // hsl(268 44% 97%)
-    static let foreground = Color(hex: "#19112D")       // hsl(258 46% 12%)
-    static let mutedForeground = Color(hex: "#655C7A")  // hsl(258 14% 42%)
-    static let border = Color(hex: "#E4DDEE")           // hsl(264 32% 90%)
+    static let background = Color(light: "#FCFBFF", dark: "#0D0916")
+    static let surface = Color(light: "#FFFFFF", dark: "#130E20")
+    static let surface2 = Color(light: "#F7F4FB", dark: "#1D162C")
+    static let foreground = Color(light: "#19112D", dark: "#F9F8FC")
+    static let mutedForeground = Color(light: "#655C7A", dark: "#A8A0BA")
+    static let border = Color(light: "#E4DDEE", dark: "#2E2640")
 
     // Brand — `--primary`, `--accent` (coral), `--highlight` (teal)
-    static let primary = Color(hex: "#6A47F5")          // hsl(252 90% 62%)
-    static let accent = Color(hex: "#F86E59")           // hsl(8 92% 66%)
-    static let highlight = Color(hex: "#16B6A0")        // hsl(172 78% 40%)
-    static let success = Color(hex: "#259D65")          // hsl(152 62% 38%)
+    static let primary = Color(light: "#6A47F5", dark: "#886CF9")
+    static let accent = Color(light: "#F86E59", dark: "#F77864")
+    static let highlight = Color(light: "#16B6A0", dark: "#23C7B2")
+    static let success = Color(light: "#259D65", dark: "#3BC283")
+
+    /// The light palette, fixed. Card designs are the owner's published look
+    /// and must not change with the app's appearance.
+    enum Light {
+        static let foreground = Color(hex: "#19112D")
+        static let mutedForeground = Color(hex: "#655C7A")
+        static let border = Color(hex: "#E4DDEE")
+    }
 
     /// `.gradient-primary` — linear-gradient(100deg, primary, accent).
     static let gradientPrimary = LinearGradient(
@@ -108,5 +116,56 @@ struct GradientText: View {
         Text(text)
             .font(font)
             .foregroundStyle(Theme.gradientPrimary)
+    }
+}
+
+extension Color {
+    /// A colour that follows the app's appearance.
+    init(light: String, dark: String) {
+        self.init(uiColor: UIColor { traits in
+            UIColor(Color(hex: traits.userInterfaceStyle == .dark ? dark : light))
+        })
+    }
+}
+
+/// Settings → Appearance. Kept on the device; "System" follows the iPhone.
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    static let storageKey = "tapcard.appearance"
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    var interfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    /// Sheets and full-screen covers follow the window, so set it there too.
+    @MainActor
+    func applyToWindows() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows { window.overrideUserInterfaceStyle = interfaceStyle }
+        }
     }
 }

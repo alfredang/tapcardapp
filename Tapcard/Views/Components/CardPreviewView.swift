@@ -48,8 +48,8 @@ extension CardTheme {
     }
 
     var surface: Color { isDark ? Color(hex: "#17171D") : .white }
-    var textColor: Color { isDark ? Color(hex: "#F4F4F5") : Theme.foreground }
-    var subtextColor: Color { isDark ? Color(hex: "#A1A1AA") : Theme.mutedForeground }
+    var textColor: Color { isDark ? Color(hex: "#F4F4F5") : Theme.Light.foreground }
+    var subtextColor: Color { isDark ? Color(hex: "#A1A1AA") : Theme.Light.mutedForeground }
     var chip: Color { accent.opacity(isDark ? 0.22 : 0.10) }
 }
 
@@ -199,7 +199,7 @@ struct CardPreviewView: View {
         .background(theme.surface)
         .clipShape(outline)
         .overlay(
-            outline.stroke(theme.isDark ? .white.opacity(0.08) : Theme.border,
+            outline.stroke(theme.isDark ? .white.opacity(0.08) : Theme.Light.border,
                            lineWidth: bleedTop == nil ? 1 : 0)
         )
         .shadow(color: accent.opacity(0.18), radius: 18, y: 10)

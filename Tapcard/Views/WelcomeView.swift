@@ -52,6 +52,17 @@ struct WelcomeView: View {
 
                 Spacer()
 
+                if let notice = account.sessionNotice {
+                    Label(notice, systemImage: "lock.rotation")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Theme.foreground)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.accent.opacity(0.14),
+                                    in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                        .padding(.bottom, 12)
+                }
+
                 VStack(spacing: 12) {
                     Button("Create free card") { authMode = .signUp }
                         .buttonStyle(GradientButtonStyle())

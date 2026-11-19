@@ -67,6 +67,8 @@ struct CardResultView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 200, height: 200)
+                    .padding(10)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             Text("Scan to open the card")
                 .font(.caption)

@@ -44,8 +44,16 @@ struct RootView: View {
                     .tabItem { Label("Settings", systemImage: "gearshape") }
             }
             .task {
+                await account.refreshSession()
                 await account.refreshServerCards()
                 await account.refreshPreferences()
+            }
+            // A contact whose save hit an expired session, back after sign-in.
+            .sheet(item: Binding(
+                get: { account.pendingContact },
+                set: { account.pendingContact = $0 })
+            ) { draft in
+                ContactEditSheet(contact: draft) { _ = try await account.saveContact($0) }
             }
         } else {
             WelcomeView()

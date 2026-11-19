@@ -12,13 +12,25 @@ struct OnboardResponse: Codable {
 enum APIError: LocalizedError {
     case server(String)
     case invalidResponse
+    /// The bearer token was rejected (HTTP 401) — it has expired or been
+    /// revoked. `AccountStore` hears about it and returns the app to sign-in.
+    case sessionExpired
+
+    static let sessionExpiredMessage = "Your session has expired. Please sign in again."
 
     var errorDescription: String? {
         switch self {
         case .server(let message): message
         case .invalidResponse: "The server returned an unexpected response."
+        case .sessionExpired: Self.sessionExpiredMessage
         }
     }
+}
+
+extension Notification.Name {
+    /// Posted when the server rejects the session's token. `object` is the
+    /// rejected token, so a reply to an older session can't end a newer one.
+    static let tapcardSessionExpired = Notification.Name("tapcard.sessionExpired")
 }
 
 /// Thin client for the Tapcard backend deployed on Coolify.
@@ -47,6 +59,7 @@ enum TapcardAPI {
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
 
         if !(200...299).contains(http.statusCode) {
+            if http.statusCode == 401, let token { throw sessionExpired(token) }
             if let err = try? JSONDecoder().decode(ServerError.self, from: data) {
                 throw APIError.server(err.error)
             }
@@ -89,6 +102,13 @@ enum TapcardAPI {
     }
 
     private struct ServerError: Codable { let error: String }
+
+    /// Tell the app the token was rejected, and give the caller the error to
+    /// throw. Every token-authenticated request funnels a 401 through here.
+    static func sessionExpired(_ token: String) -> APIError {
+        NotificationCenter.default.post(name: .tapcardSessionExpired, object: token)
+        return .sessionExpired
+    }
 }
 
 /// Wire format for the account-deletion request. `password` is omitted from the

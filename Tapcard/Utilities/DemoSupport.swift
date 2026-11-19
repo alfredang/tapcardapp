@@ -8,6 +8,11 @@ enum DemoSupport {
     static var seedCards: Bool {
         ProcessInfo.processInfo.environment["TAPCARD_DEMO"] == "1"
     }
+    /// Starts signed in with this bearer token and no demo data, so a test
+    /// can launch with a token the server rejects (an expired session).
+    static var testToken: String? {
+        ProcessInfo.processInfo.environment["TAPCARD_TEST_TOKEN"]
+    }
     static var startInReview: Bool {
         ProcessInfo.processInfo.environment["TAPCARD_DEMO_REVIEW"] == "1"
     }

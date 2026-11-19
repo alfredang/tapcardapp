@@ -49,6 +49,15 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   the main actor and crosses the boundary with `CGImage` (Sendable).
 - **VisionKit delegate** (`VNDocumentCameraViewControllerDelegate`) is NOT `@MainActor` — the
   Coordinator stays nonisolated and hops to the main actor to deliver results.
+- **Sessions**: the bearer token is a 30-day JWT. `TapcardAPI` turns a 401 on any
+  token call into `APIError.sessionExpired` and posts `.tapcardSessionExpired`;
+  `AccountStore.expireSession` returns to sign-in with a notice. Save contacts through
+  `AccountStore.saveContact`, which keeps the contact as `pendingContact` when that happens.
+  `refreshSession` renews the token on launch (`POST /api/mobile/token/refresh`).
+- **Appearance** (19 Nov 2026): System / Light / Dark in Settings, default System
+  (`AppAppearance`, `@AppStorage`). This replaces the earlier light-only rule. `Theme`
+  colours are dynamic (`Color(light:dark:)`); card designs use `Theme.Light` and fixed hex
+  so they never change with the app. Don't use `preferredColorScheme` below the root.
 - **Simulator has no camera** → the review screen also supports manual entry ("Enter details
   manually") so the flow is testable without a camera.
 

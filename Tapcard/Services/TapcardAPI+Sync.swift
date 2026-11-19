@@ -35,6 +35,8 @@ extension TapcardAPI {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
         if !(200...299).contains(http.statusCode) {
+            // A rejected token, not a wrong password: login sends no token.
+            if http.statusCode == 401, let token { throw sessionExpired(token) }
             if let err = try? JSONDecoder().decode(WireError.self, from: data), let msg = err.error {
                 throw APIError.server(msg)
             }
@@ -111,6 +113,13 @@ extension TapcardAPI {
         var body: [String: Any] = ["identityToken": identityToken]
         if let name, !name.trimmed.isEmpty { body["name"] = name.trimmed }
         let data = try await request("POST", "/api/mobile/oauth/apple", body: body)
+        return try authResult(from: data)
+    }
+
+    /// Swaps a still-valid token for a fresh one, so opening the app keeps the
+    /// session alive instead of it lapsing 30 days after the last sign-in.
+    static func refreshToken(token: String) async throws -> AuthResult {
+        let data = try await request("POST", "/api/mobile/token/refresh", token: token)
         return try authResult(from: data)
     }
 
