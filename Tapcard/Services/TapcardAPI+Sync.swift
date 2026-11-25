@@ -198,16 +198,15 @@ extension TapcardAPI {
         _ = try await request("DELETE", "/api/mobile/cards/\(id)", token: token)
     }
 
-    /// Update a published card in place (PATCH). Empty strings are sent
-    /// deliberately — that's how a field is cleared on the server.
-    static func updateCard(token: String, id: String, card: BusinessCard) async throws {
+    /// A card's fields as the server stores them.
+    static func cardWireFields(_ card: BusinessCard) -> [String: String] {
         // The backend validates website with a strict URL check — prefix bare
         // domains ("tertiaryinfotech.com") so a hand-typed edit doesn't 400.
         var website = card.website.trimmed
         if !website.isEmpty, !website.lowercased().hasPrefix("http") {
             website = "https://" + website
         }
-        let body: [String: Any] = [
+        return [
             "fullName": card.fullName.trimmed,
             "jobTitle": card.jobTitle.trimmed,
             "tagline": card.tagline.trimmed,
@@ -228,7 +227,20 @@ extension TapcardAPI {
             "theme": card.theme.rawValue,
             "accentColor": card.accentColor,
         ]
-        _ = try await request("PATCH", "/api/mobile/cards/\(id)", token: token, body: body)
+    }
+
+    /// The fields an edit changed, as the server stores them. Only these are
+    /// sent: a save made from a copy of the card that is missing a photo or a
+    /// link (set on the web or another device) must not blank it on the
+    /// server. An emptied field is in the result as "", which clears it.
+    static func cardChanges(from original: BusinessCard, to edited: BusinessCard) -> [String: String] {
+        let before = cardWireFields(original)
+        return cardWireFields(edited).filter { before[$0.key] != $0.value }
+    }
+
+    /// Update the given fields of a published card (PATCH).
+    static func updateCard(token: String, id: String, changes: [String: String]) async throws {
+        _ = try await request("PATCH", "/api/mobile/cards/\(id)", token: token, body: changes)
     }
 
     /// Change only a card's look (design + accent) — what Settings → Card

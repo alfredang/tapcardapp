@@ -257,7 +257,8 @@ struct QRMissingDetail: View {
         isSaving = true
         error = nil
         Task {
-            error = await account.saveCard(card.id, details: details)
+            error = await account.saveCard(card.id, details: details,
+                                           editedFrom: card.details ?? BusinessCard())
             isSaving = false
         }
     }

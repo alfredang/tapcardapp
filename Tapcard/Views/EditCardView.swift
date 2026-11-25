@@ -9,6 +9,8 @@ struct EditCardView: View {
 
     let cardID: String
     @State private var card: BusinessCard
+    /// The card as the editor opened it; saving sends what differs from it.
+    private let original: BusinessCard
     @State private var isSaving = false
     @State private var errorMessage: String?
     @FocusState private var focusedField: CardField?
@@ -18,6 +20,7 @@ struct EditCardView: View {
         var initial = saved.details ?? BusinessCard()
         if initial.fullName.trimmed.isEmpty { initial.fullName = saved.fullName }
         if initial.company.trimmed.isEmpty { initial.company = saved.company }
+        original = initial
         _card = State(initialValue: initial)
     }
 
@@ -79,7 +82,7 @@ struct EditCardView: View {
         errorMessage = nil
         isSaving = true
         Task {
-            if let error = await account.saveCard(cardID, details: card) {
+            if let error = await account.saveCard(cardID, details: card, editedFrom: original) {
                 errorMessage = error
             } else {
                 dismiss()

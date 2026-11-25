@@ -138,6 +138,31 @@ struct BusinessCard: Codable, Equatable, Hashable {
         address = ""
     }
 
+    /// This card with one edit applied: each field `edited` changed from
+    /// `original` takes the edited value; every other field stays as it is.
+    func applying(_ edited: BusinessCard, editedFrom original: BusinessCard) -> BusinessCard {
+        var result = self
+        func carry<Value: Equatable>(_ field: WritableKeyPath<BusinessCard, Value>) {
+            if edited[keyPath: field] != original[keyPath: field] {
+                result[keyPath: field] = edited[keyPath: field]
+            }
+        }
+        carry(\.fullName); carry(\.jobTitle); carry(\.tagline); carry(\.company)
+        carry(\.email); carry(\.mobile); carry(\.officePhone); carry(\.whatsapp)
+        carry(\.website); carry(\.bio)
+        carry(\.profilePhoto); carry(\.coverBanner)
+        carry(\.linkedin); carry(\.facebook); carry(\.instagram); carry(\.twitter)
+        carry(\.theme); carry(\.accentColor)
+        // The address parts are edited together and published as one string.
+        if edited.composedAddress != original.composedAddress {
+            result.address = edited.address
+            result.addressLine1 = edited.addressLine1
+            result.addressLine2 = edited.addressLine2
+            result.zipcode = edited.zipcode
+        }
+        return result
+    }
+
     // Decode tolerantly: every key optional so cards persisted by any older
     // build (or leaner server payloads) keep loading as fields are added.
     init() {}

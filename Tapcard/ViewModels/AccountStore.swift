@@ -275,20 +275,27 @@ final class AccountStore {
         }
     }
 
-    /// Save a full card (e.g. a LinkedIn profile added from the QR panel).
-    func saveCard(_ cardID: String, details: BusinessCard) async -> String? {
+    /// Save an edit to a card (the editor, a new banner or photo, a LinkedIn
+    /// profile added from the QR panel). `original` is the card as the edit
+    /// began: only the fields that differ from it are sent and applied, so
+    /// the rest of the card keeps what the server and this device hold now.
+    func saveCard(_ cardID: String, details: BusinessCard, editedFrom original: BusinessCard) async -> String? {
         guard let token else { return "You're signed out. Sign in again to edit." }
         let cardID = movedCardIDs[cardID] ?? cardID
+        let changes = TapcardAPI.cardChanges(from: original, to: details)
+        guard !changes.isEmpty else { return nil }
+        // Another save may have landed since the edit began: keep its fields.
+        let merged = (card(withID: cardID)?.details).map { $0.applying(details, editedFrom: original) } ?? details
         do {
             do {
-                try await TapcardAPI.updateCard(token: token, id: cardID, card: details)
+                try await TapcardAPI.updateCard(token: token, id: cardID, changes: changes)
                 if let i = cards.firstIndex(where: { $0.id == cardID }) {
                     cardsGeneration += 1
-                    cards[i].details = details
+                    cards[i].details = (cards[i].details ?? details).applying(details, editedFrom: original)
                     persist()
                 }
             } catch APIError.server(let message) where message.localizedCaseInsensitiveContains("not found") {
-                try await adopt(cardID, details: details, token: token)
+                try await adopt(cardID, details: merged, token: token)
             }
             await refreshServerCards()
             return nil

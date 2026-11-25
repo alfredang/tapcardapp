@@ -3,6 +3,15 @@
 All notable changes to Tapcard (iOS) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
+## [1.6.9] — 2026-11-26 · build 19
+
+### Fixed
+- **A card save no longer blanks fields it did not touch.** Every save sent
+  the whole card from the copy on the device, empty fields included, so a
+  copy missing the profile photo or LinkedIn link erased them on the server.
+  A save now sends only the fields that were edited, and two saves in a row
+  (a new photo, then a new banner) keep each other's result.
+
 ## [1.6.8] — 2026-11-19 · build 18
 
 ### Fixed

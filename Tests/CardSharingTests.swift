@@ -29,6 +29,36 @@ final class CardSharingTests: XCTestCase {
         XCTAssertEqual(landlineOnly.toContact().notes, "")
     }
 
+    /// The reported bug: the photo and LinkedIn set elsewhere were blanked on
+    /// the server by a save from a copy of the card that did not have them.
+    func testSavingAnEditSendsOnlyTheFieldsThatChanged() {
+        var stale = BusinessCard()
+        stale.fullName = "Dr. Alfred Ang"; stale.website = "tertiaryinfotech.com"
+        var edited = stale
+        edited.coverBanner = "data:image/jpeg;base64,AAAA"
+        XCTAssertEqual(TapcardAPI.cardChanges(from: stale, to: edited),
+                       ["coverBanner": "data:image/jpeg;base64,AAAA"])
+        XCTAssertTrue(TapcardAPI.cardChanges(from: stale, to: stale).isEmpty)
+
+        // Emptying a field is a change: it is sent as "" to clear it.
+        var cleared = edited; cleared.coverBanner = ""
+        XCTAssertEqual(TapcardAPI.cardChanges(from: edited, to: cleared), ["coverBanner": ""])
+    }
+
+    func testAnEditKeepsFieldsSavedSinceItBegan() {
+        var original = BusinessCard(); original.fullName = "Dr. Alfred Ang"
+        var current = original; current.profilePhoto = "https://example.com/me.jpg"
+        var edited = original
+        edited.linkedin = "https://www.linkedin.com/in/someone"
+        edited.addressLine1 = "1 Main Street"; edited.zipcode = "123456"
+
+        let result = current.applying(edited, editedFrom: original)
+        XCTAssertEqual(result.profilePhoto, "https://example.com/me.jpg")
+        XCTAssertEqual(result.linkedin, "https://www.linkedin.com/in/someone")
+        XCTAssertEqual(result.composedAddress, "1 Main Street, 123456")
+        XCTAssertEqual(result.fullName, "Dr. Alfred Ang")
+    }
+
     func testLinkedInHandlesAndURLsResolveToProfile() {
         for input in ["jordanavery", "in/jordanavery", "linkedin.com/in/jordanavery", "https://www.linkedin.com/in/jordanavery?trk=profile"] {
             var card = BusinessCard(); card.linkedin = input

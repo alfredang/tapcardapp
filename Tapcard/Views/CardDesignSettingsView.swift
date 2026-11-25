@@ -180,11 +180,12 @@ struct CardDesignSettingsView: View {
 
     private func save(_ updated: BusinessCard) {
         guard let saved else { return }
+        let original = details
         var updated = updated
         if updated.fullName.trimmed.isEmpty { updated.fullName = saved.fullName }
         isSavingImage = true
         Task {
-            if let error = await account.saveCard(saved.id, details: updated) {
+            if let error = await account.saveCard(saved.id, details: updated, editedFrom: original) {
                 errorMessage = error
             }
             isSavingImage = false
