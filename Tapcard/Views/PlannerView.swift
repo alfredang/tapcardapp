@@ -32,6 +32,7 @@ struct PlannerView: View {
                 list
             }
             .navigationTitle("Planner")
+            .settingsGear()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

@@ -38,6 +38,15 @@ final class AccountStore {
     /// reopens after sign-in, so a scanned card is never lost.
     var pendingContact: Contact?
 
+    /// Categories to file contacts under (see ContactTags).
+    private(set) var contactTags: [String] = ContactTags.defaults
+    /// The account's list has been read this session. Until then, tags
+    /// learned from contacts stay local, so a new phone can't overwrite the
+    /// account's list with the defaults.
+    var contactTagsLoaded = false
+    @ObservationIgnored private var lastAccountRefresh = Date.distantPast
+    fileprivate let contactTagsKey = "tapcard.contactTags"
+
     private let tokenRefreshedKey = "tapcard.tokenRefreshedAt"
 
     /// The server rejected the token: back to sign-in, keeping the cards and
@@ -64,17 +73,19 @@ final class AccountStore {
         guard let result = try? await TapcardAPI.refreshToken(token: token),
               self.token == token else { return }
         self.token = result.token
-        if biometricEnabled {
-            try? KeychainStore.setBiometricToken(result.token)
-        } else {
-            KeychainStore.set(result.token, for: "token")
-        }
+        KeychainStore.set(result.token, for: "token")
+        if biometricEnabled { try? KeychainStore.setBiometricToken(result.token) }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: tokenRefreshedKey)
     }
 
     /// Create or update a contact. A session that expires mid-save keeps the
     /// contact as `pendingContact` before the error reaches the form.
     func saveContact(_ contact: Contact) async throws -> Contact {
+        var contact = contact
+        // WhatsApp defaults to the mobile (no way to look a number up on WhatsApp).
+        if contact.whatsapp.trimmed.isEmpty, contact.phone.filter(\.isNumber).count >= 6 {
+            contact.whatsapp = contact.phone.trimmed
+        }
         guard let token else {
             pendingContact = contact
             throw APIError.sessionExpired
@@ -99,25 +110,71 @@ final class AccountStore {
     private(set) var isUnlocking = false
     var needsBiometricUnlock: Bool { biometricEnabled && token == nil }
 
+    /// Settings → Security → Stay signed in.
+    private(set) var sessionDuration: SessionDuration = .default
+    /// When the user last signed in or unlocked with Face ID.
+    private let lastAuthKey = "tapcard.lastAuthAt"
+    private var backgroundedAt: Date?
+
     func setBiometricEnabled(_ enabled: Bool) async throws {
         let context = try await BiometricAuthService.authenticate()
+        // The Face ID copy of the token is what unlocks the app once the
+        // "Stay signed in" time runs out; until then the session's own copy
+        // keeps the app open without asking.
         if enabled {
             guard let token else { return }
             try KeychainStore.setBiometricToken(token)
-            KeychainStore.delete("token")
             biometricEnabled = true
         } else {
-            let restored = try KeychainStore.biometricToken(context: context)
+            let restored = try token ?? KeychainStore.biometricToken(context: context)
             KeychainStore.set(restored, for: "token")
             KeychainStore.delete("biometricToken")
             biometricEnabled = false
         }
     }
 
-    func lockSession() {
-        guard biometricEnabled, !isUnlocking else { return }
+    func setSessionDuration(_ duration: SessionDuration) {
+        sessionDuration = duration
+        duration.save()
+    }
+
+    /// The app went to the background.
+    func didEnterBackground() {
+        backgroundedAt = Date()
+    }
+
+    /// The app is in front again: ask to sign in again when the "Stay signed
+    /// in" time has run out (or, for "every time", after a minute away).
+    func checkSessionLifetime() {
+        let away = backgroundedAt.map { Date().timeIntervalSince($0) } ?? 0
+        backgroundedAt = nil
+        guard token != nil, !DemoSupport.seedCards, DemoSupport.testToken == nil, !isUnlocking else { return }
+        if sessionLapsed(awayFor: away, coldLaunch: false) { requireSignInAgain() }
+    }
+
+    private func sessionLapsed(awayFor away: TimeInterval, coldLaunch: Bool) -> Bool {
+        guard let lifetime = sessionDuration.lifetime else {
+            return coldLaunch || away >= SessionDuration.alwaysGrace
+        }
+        let last = UserDefaults.standard.double(forKey: lastAuthKey)
+        return last > 0 && Date().timeIntervalSince1970 - last > lifetime
+    }
+
+    /// Back to Face ID unlock, or to the sign-in screen (cards and settings
+    /// stay cached on this device).
+    private func requireSignInAgain() {
         cardsGeneration += 1
         token = nil
+        KeychainStore.delete("token")
+        if !biometricEnabled {
+            sessionNotice = sessionDuration == .always
+                ? "Please sign in again."
+                : "Please sign in again. Tapcard keeps you signed in for \(sessionDuration.label); you can change this in Settings."
+        }
+    }
+
+    private func markAuthenticated() {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastAuthKey)
     }
 
     func unlockSession() async throws {
@@ -125,7 +182,10 @@ final class AccountStore {
         isUnlocking = true
         defer { isUnlocking = false }
         let context = try await BiometricAuthService.authenticate()
-        token = try KeychainStore.biometricToken(context: context)
+        let unlocked = try KeychainStore.biometricToken(context: context)
+        KeychainStore.set(unlocked, for: "token")
+        markAuthenticated()
+        token = unlocked
         await refreshSession()
         await refreshServerCards()
         await refreshPreferences()
@@ -152,8 +212,19 @@ final class AccountStore {
         }
         email = UserDefaults.standard.string(forKey: emailKey)
         biometricEnabled = KeychainStore.hasBiometricToken
-        token = biometricEnabled ? nil : (DemoSupport.testToken ?? KeychainStore.get("token"))
+        sessionDuration = SessionDuration.load(biometricEnabled: biometricEnabled)
+        if let testToken = DemoSupport.testToken {
+            token = testToken
+        } else if let stored = KeychainStore.get("token") {
+            // Signed in before "Stay signed in" existed: the clock starts now.
+            if UserDefaults.standard.double(forKey: lastAuthKey) == 0 { markAuthenticated() }
+            token = stored
+            if sessionLapsed(awayFor: 0, coldLaunch: true) { requireSignInAgain() }
+        }
         userName = UserDefaults.standard.string(forKey: "tapcard.userName")
+        if let saved = UserDefaults.standard.stringArray(forKey: contactTagsKey) {
+            contactTags = saved
+        }
         if let data = UserDefaults.standard.data(forKey: preferencesKey),
            let saved = try? JSONDecoder().decode(UserPreferences.self, from: data) {
             preferences = saved
@@ -171,6 +242,7 @@ final class AccountStore {
         biometricEnabled = false
         sessionNotice = nil
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: tokenRefreshedKey)
+        markAuthenticated()
         token = result.token
         userName = result.name
         email = result.email ?? email
@@ -199,6 +271,7 @@ final class AccountStore {
         guard let server = try? await TapcardAPI.fetchSettings(token: token), self.token == token else { return }
         preferences = server
         persistPreferences()
+        await syncContactTags(server: server.contactTags)
     }
 
     /// Apply a preference change immediately (it works offline — the QR
@@ -304,6 +377,56 @@ final class AccountStore {
         }
     }
 
+    enum LinkedInPhotoResult: Equatable {
+        case imported
+        /// LinkedIn isn't connected yet (or the connection expired): the app
+        /// signs in to LinkedIn itself (`linkedInConnectURL`).
+        case needsConnect(String)
+        case failed(String)
+    }
+
+    /// Put the owner's LinkedIn profile photo on a card, through the server.
+    func importLinkedInPhoto(cardID: String) async -> LinkedInPhotoResult {
+        guard let token else { return .failed("You're signed out. Sign in again.") }
+        let cardID = movedCardIDs[cardID] ?? cardID
+        do {
+            try await TapcardAPI.importLinkedInPhoto(token: token, cardID: cardID)
+            await refreshServerCards()
+            return .imported
+        } catch APIError.server(let message) where message.localizedCaseInsensitiveContains("connect") {
+            return .needsConnect(message)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// Your card's WhatsApp defaults to its mobile, the number the WhatsApp
+    /// QR already chats with, so the card and the QR agree. Done once per
+    /// card: clearing WhatsApp afterwards is respected.
+    func fillWhatsAppIfMissing(cardID: String) async {
+        let key = "tapcard.whatsappFilled.\(cardID)"
+        guard !UserDefaults.standard.bool(forKey: key),
+              let original = card(withID: cardID)?.details else { return }
+        var updated = original
+        guard updated.fillWhatsAppFromMobile() else { return }
+        if await saveCard(cardID, details: updated, editedFrom: original) == nil {
+            UserDefaults.standard.set(true, forKey: key)
+        }
+    }
+
+    /// A card with no photo gets the LinkedIn one by default: tried quietly,
+    /// at most once a day per card, until it works or a photo is set.
+    func importLinkedInPhotoIfMissing(cardID: String) async {
+        guard !DemoSupport.seedCards,
+              let details = card(withID: cardID)?.details,
+              details.profilePhoto.trimmed.isEmpty else { return }
+        let key = "tapcard.linkedinPhotoTried.\(cardID)"
+        let last = UserDefaults.standard.double(forKey: key)
+        guard Date().timeIntervalSince1970 - last > 86_400 else { return }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
+        _ = await importLinkedInPhoto(cardID: cardID)
+    }
+
     /// A card published under a different account — e.g. scanned with a
     /// work email before signing in with Apple — can't be edited by this
     /// session (the server answers "Not found"), which made every design
@@ -328,6 +451,15 @@ final class AccountStore {
 
     /// Pull the account's published cards from the backend so Home lists them
     /// on any device, not just the one that created them.
+    /// Back in the app: reload cards and settings so edits made on the web
+    /// or another phone show. At most once every 30 seconds.
+    func refreshFromAccount() async {
+        guard token != nil, Date().timeIntervalSince(lastAccountRefresh) > 30 else { return }
+        lastAccountRefresh = Date()
+        await refreshServerCards()
+        await refreshPreferences()
+    }
+
     func refreshServerCards() async {
         guard let token else { return }
         cardsGeneration += 1
@@ -422,7 +554,13 @@ final class AccountStore {
         KeychainStore.delete("biometricToken")
         sessionNotice = nil
         pendingContact = nil
+        Task { await CardImageStore.shared.clearLocalCache() }
         UserDefaults.standard.removeObject(forKey: tokenRefreshedKey)
+        UserDefaults.standard.removeObject(forKey: lastAuthKey)
+        UserDefaults.standard.removeObject(forKey: contactTagsKey)
+        UserDefaults.standard.removeObject(forKey: "tapcard.contactTagsDirty")
+        contactTagsLoaded = false
+        contactTags = ContactTags.defaults
         email = nil
         token = nil
         userName = nil
@@ -436,5 +574,124 @@ final class AccountStore {
         KeychainStore.delete("email")
         KeychainStore.delete("password")
         KeychainStore.delete("token")
+    }
+}
+
+// ─── Contact categories ─────────────────────────────────────────────────────
+
+extension AccountStore {
+
+    private var contactTagsDirtyKey: String { "tapcard.contactTagsDirty" }
+
+    /// Keep the list on this device and in the account (so it is the same
+    /// on every phone and on the web). A failed push is retried on the next
+    /// preferences refresh.
+    private func storeContactTags(_ tags: [String], push: Bool = true) {
+        contactTags = tags
+        UserDefaults.standard.set(tags, forKey: contactTagsKey)
+        guard push else { return }
+        UserDefaults.standard.set(true, forKey: contactTagsDirtyKey)
+        Task { await pushContactTags() }
+    }
+
+    private func pushContactTags() async {
+        guard let token, !DemoSupport.seedCards else { return }
+        if let saved = try? await TapcardAPI.updateSettings(token: token, ["contactTags": contactTags]) {
+            UserDefaults.standard.set(false, forKey: contactTagsDirtyKey)
+            preferences.contactTags = saved.contactTags
+        }
+    }
+
+    /// After loading the account's preferences: a change made on this phone
+    /// and not yet sent goes up; otherwise the account's list wins. An
+    /// account that never had one gets this phone's list (pre-1.7.0 phones
+    /// kept it locally) when it differs from the defaults.
+    func syncContactTags(server: [String]) async {
+        defer { contactTagsLoaded = true }
+        if UserDefaults.standard.bool(forKey: contactTagsDirtyKey) {
+            await pushContactTags()
+        } else if !server.isEmpty {
+            if server != contactTags { storeContactTags(server, push: false) }
+        } else if contactTags != ContactTags.defaults {
+            UserDefaults.standard.set(true, forKey: contactTagsDirtyKey)
+            await pushContactTags()
+        }
+    }
+
+    /// Add any category these contacts carry that isn't in the list yet
+    /// (one typed on the web, say).
+    func learnTags(from contacts: [Contact]) {
+        var tags = contactTags
+        for tag in contacts.flatMap(\.tagList) where !tags.contains(where: { ContactTags.same($0, tag) }) {
+            tags.append(tag)
+        }
+        if tags != contactTags { storeContactTags(tags, push: contactTagsLoaded) }
+    }
+
+    /// The category as stored: an existing one with that name (any case), or
+    /// the new one added. nil when the name is empty.
+    @discardableResult
+    func addTag(_ name: String) -> String? {
+        let clean = ContactTags.clean(name)
+        guard !clean.isEmpty else { return nil }
+        if let existing = contactTags.first(where: { ContactTags.same($0, clean) }) { return existing }
+        storeContactTags(contactTags + [clean])
+        return clean
+    }
+
+    func moveTags(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var tags = contactTags
+        tags.move(fromOffsets: source, toOffset: destination)
+        storeContactTags(tags)
+    }
+
+    /// Rename a category on every contact that has it. Renaming onto another
+    /// category's name merges the two. Returns the contacts as saved.
+    func renameTag(_ old: String, to newName: String, in contacts: [Contact]) async throws -> [Contact] {
+        let new = ContactTags.clean(newName)
+        guard !new.isEmpty, new != old else { return contacts }
+        let updated = try await retag(contacts) { tags in
+            guard tags.contains(where: { ContactTags.same($0, old) }) else { return nil }
+            var result: [String] = []
+            for tag in tags {
+                let renamed = ContactTags.same(tag, old) ? new : tag
+                if !result.contains(where: { ContactTags.same($0, renamed) }) { result.append(renamed) }
+            }
+            return result
+        }
+        var tags = contactTags
+        let merging = tags.contains { ContactTags.same($0, new) && !ContactTags.same($0, old) }
+        if merging {
+            tags.removeAll { ContactTags.same($0, old) }
+        } else if let i = tags.firstIndex(where: { ContactTags.same($0, old) }) {
+            tags[i] = new
+        }
+        storeContactTags(tags)
+        return updated
+    }
+
+    /// Remove a category from the list and from every contact that has it.
+    func deleteTag(_ tag: String, in contacts: [Contact]) async throws -> [Contact] {
+        let updated = try await retag(contacts) { tags in
+            tags.contains(where: { ContactTags.same($0, tag) })
+                ? tags.filter { !ContactTags.same($0, tag) } : nil
+        }
+        storeContactTags(contactTags.filter { !ContactTags.same($0, tag) })
+        return updated
+    }
+
+    /// Apply `change` (nil = leave alone) to each contact's categories and
+    /// save the ones that changed.
+    private func retag(_ contacts: [Contact],
+                       _ change: ([String]) -> [String]?) async throws -> [Contact] {
+        var result = contacts
+        for (i, contact) in contacts.enumerated() {
+            guard let tags = change(contact.tagList) else { continue }
+            var edited = contact
+            edited.tagList = tags
+            guard let token else { throw APIError.sessionExpired }
+            result[i] = try await TapcardAPI.updateContact(token: token, edited)
+        }
+        return result
     }
 }

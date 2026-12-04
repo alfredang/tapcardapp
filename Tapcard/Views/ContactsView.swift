@@ -11,9 +11,22 @@ struct ContactsView: View {
     @State private var contacts: [Contact] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
-    @State private var editingContact: Contact?
+    @State private var editing: Draft?
+    /// Bumped when card photos change, so row thumbnails reload.
+    @State private var photoVersion = 0
+    /// Contacts list filter: one category, or nil for everyone.
+    @State private var filterTag: String?
+    @State private var showTagManager = false
     @State private var showQRScanner = false
     @State private var showCardScanner = false
+
+    /// What the edit form opens with: a contact, and the record it matched
+    /// when a QR capture is someone already saved.
+    struct Draft: Identifiable {
+        let id = UUID()
+        var contact: Contact
+        var merge: ContactMerge? = nil
+    }
 
     enum Section: String, CaseIterable, Identifiable {
         case contacts = "Contacts"
@@ -33,9 +46,12 @@ struct ContactsView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
 
+                if section == .contacts { categoryBar }
+
                 list
             }
             .navigationTitle("Contacts")
+            .settingsGear()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showCardScanner = true } label: { Image(systemName: "camera.viewfinder") }
@@ -46,22 +62,40 @@ struct ContactsView: View {
                         .accessibilityLabel("Scan a QR code")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { editingContact = Contact() } label: { Image(systemName: "plus") }
+                    Button { editing = Draft(contact: Contact()) } label: { Image(systemName: "plus") }
                 }
             }
-            .sheet(item: $editingContact) { contact in
-                ContactEditSheet(contact: contact) { try await save(contact: $0) }
+            .sheet(item: $editing) { draft in
+                ContactEditSheet(contact: draft.contact, merge: draft.merge) {
+                    try await save(contact: $0)
+                }
             }
             .sheet(isPresented: $showQRScanner) {
                 QRScanView { scanned in
                     showQRScanner = false
-                    editingContact = scanned
+                    // Someone already saved: update them, not a duplicate.
+                    // (Leads aren't offered here: a lead becomes a contact
+                    // through its own "Save as contact".)
+                    let draft = ContactMatcher.draft(for: scanned, contacts: contacts, leads: [],
+                                                     countryCode: account.preferences.countryCode)
+                    editing = Draft(contact: draft.contact, merge: draft.merge)
+                }
+            }
+            .sheet(isPresented: $showTagManager) {
+                TagManagerView(contacts: contacts) { updated in
+                    contacts = updated
+                    if let tag = filterTag, !account.contactTags.contains(where: { ContactTags.same($0, tag) }) {
+                        filterTag = nil
+                    }
                 }
             }
             .fullScreenCover(isPresented: $showCardScanner) {
-                ContactScanFlowView { created in
-                    contacts.insert(created, at: 0)
+                ContactScanFlowView { saved in
+                    upsert(saved)
+                    photoVersion += 1
                     section = .contacts
+                    // A matched lead was moved into Contacts.
+                    Task { await reload() }
                 }
             }
             // Every visit, not just the first: a card scanned from the Cards
@@ -87,26 +121,75 @@ struct ContactsView: View {
         }
     }
 
+    /// "All · Work · Personal · …" filter chips, and the way into editing them.
+    private var categoryBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                TagChip(title: "All", count: contacts.count, selected: filterTag == nil) {
+                    filterTag = nil
+                }
+                ForEach(account.contactTags, id: \.self) { tag in
+                    TagChip(title: tag, count: contacts.filter { $0.hasTag(tag) }.count,
+                            selected: filterTag.map { ContactTags.same($0, tag) } ?? false) {
+                        filterTag = filterTag.map { ContactTags.same($0, tag) } == true ? nil : tag
+                    }
+                }
+                Button { showTagManager = true } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                        .frame(width: 36, height: 34)
+                        .background(Circle().fill(Theme.primary.opacity(0.10)))
+                }
+                .accessibilityLabel("Edit categories")
+            }
+            .padding(.horizontal)
+        }
+        .padding(.bottom, 6)
+    }
+
+    private var filteredContacts: [Contact] {
+        guard let filterTag else { return contacts }
+        return contacts.filter { $0.hasTag(filterTag) }
+    }
+
     @ViewBuilder
     private var contactsList: some View {
         if contacts.isEmpty {
             emptyState("person.crop.circle.badge.plus", "No contacts yet",
                        "Scan someone's business card or QR code, or add a contact by hand.")
+        } else if filteredContacts.isEmpty, let filterTag {
+            emptyState("tag", "No contacts in \(filterTag)",
+                       "Open a contact and tap \(filterTag) under Categories to add it here.")
         } else {
             List {
-                ForEach(contacts) { contact in
-                    Button { editingContact = contact } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(contact.displayName).font(.headline)
-                            if !contact.subtitle.isEmpty {
-                                Text(contact.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                ForEach(filteredContacts) { contact in
+                    Button { editing = Draft(contact: contact) } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(contact.displayName).font(.headline)
+                                if !contact.subtitle.isEmpty {
+                                    Text(contact.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                if !contact.email.isEmpty {
+                                    Text(contact.email).font(.caption).foregroundStyle(.secondary)
+                                }
+                                if !contact.tagList.isEmpty {
+                                    Label(contact.tagList.joined(separator: " · "), systemImage: "tag.fill")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(Theme.primary)
+                                        .labelStyle(.titleAndIcon)
+                                        .lineLimit(1)
+                                        .padding(.top, 2)
+                                }
                             }
-                            if !contact.email.isEmpty {
-                                Text(contact.email).font(.caption).foregroundStyle(.secondary)
-                            }
+                            Spacer(minLength: 0)
+                            CardPhotoThumbnail(contactID: contact.id, imageAt: contact.cardImageAt, version: photoVersion)
                         }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contactActionsMenu(ContactLinks(contact, countryCode: account.preferences.countryCode))
                     .swipeActions {
                         Button(role: .destructive) {
                             Task { await delete(contact: contact) }
@@ -180,14 +263,28 @@ struct ContactsView: View {
         isLoading = true
         async let c = try? TapcardAPI.fetchContacts(token: token)
         async let l = try? TapcardAPI.fetchLeads(token: token)
-        if let fetched = await c { contacts = fetched }
+        if let fetched = await c {
+            contacts = fetched
+            account.learnTags(from: fetched)
+        }
         if let fetched = await l { leads = fetched }
         isLoading = false
+        // Card photos saved offline, or kept only on this phone before 1.7.0,
+        // go up to the account.
+        if let fetched = await c {
+            let uploaded = await CardImageStore.shared.syncUploads(contacts: fetched, token: token)
+            for (id, version) in uploaded {
+                if let i = contacts.firstIndex(where: { $0.id == id }) { contacts[i].cardImageAt = version }
+            }
+        }
     }
 
     /// Throws so the form stays up with the error and nothing typed is lost.
     private func save(contact: Contact) async throws {
-        let saved = try await account.saveContact(contact)
+        upsert(try await account.saveContact(contact))
+    }
+
+    private func upsert(_ saved: Contact) {
         if let idx = contacts.firstIndex(where: { $0.id == saved.id }) {
             contacts[idx] = saved
         } else {
@@ -200,6 +297,7 @@ struct ContactsView: View {
         do {
             try await TapcardAPI.deleteContact(token: token, id: contact.id)
             contacts.removeAll { $0.id == contact.id }
+            await CardImageStore.shared.delete(contact.id)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -208,8 +306,11 @@ struct ContactsView: View {
     private func saveLead(_ lead: Lead) async {
         guard let token = account.token else { return }
         do {
-            let created = try await TapcardAPI.createContact(token: token, lead.toContact())
-            contacts.insert(created, at: 0)
+            // Someone already in Contacts gets the lead's details added
+            // instead of a second entry.
+            let draft = ContactMatcher.draft(for: lead.toContact(), contacts: contacts, leads: [],
+                                             countryCode: account.preferences.countryCode)
+            upsert(try await account.saveContact(draft.contact))
             try await TapcardAPI.deleteLead(token: token, id: lead.id)
             leads.removeAll { $0.id == lead.id }
             section = .contacts
@@ -232,38 +333,151 @@ struct ContactsView: View {
 /// Add/edit form for a contact. An empty `id` means "create".
 struct ContactEditSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AccountStore.self) private var account
 
-    @State var contact: Contact
+    @State private var contact: Contact
+    /// Office, website, LinkedIn and opportunities: kept inside `notes` on
+    /// the server, edited here as fields and written back on save.
+    @State private var details: ContactNotes
+    /// A just-scanned card's photo. When nil, a saved contact's stored photo
+    /// is shown, if it has one.
+    let cardImage: UIImage?
+    /// Set when the capture matched someone already in Contacts or Leads:
+    /// `contact` is that record with the new details filled in.
+    let merge: ContactMerge?
+    /// The user chose "Save as a new contact instead".
+    let onKeepSeparate: () -> Void
     /// A throw keeps the form up with the error, so nothing typed is lost.
     let onSave: (Contact) async throws -> Void
+
+    init(contact: Contact, cardImage: UIImage? = nil, merge: ContactMerge? = nil,
+         onKeepSeparate: @escaping () -> Void = {},
+         onSave: @escaping (Contact) async throws -> Void) {
+        var contact = contact
+        // WhatsApp defaults to the mobile (no way to look a number up on WhatsApp).
+        if contact.whatsapp.trimmed.isEmpty, contact.phone.filter(\.isNumber).count >= 6 {
+            contact.whatsapp = contact.phone.trimmed
+        }
+        _contact = State(initialValue: contact)
+        _details = State(initialValue: ContactNotes(parsing: contact.notes))
+        self.cardImage = cardImage
+        self.merge = merge
+        self.onKeepSeparate = onKeepSeparate
+        self.onSave = onSave
+    }
     @State private var isSaving = false
     @State private var saveError: String?
+    @State private var storedImage: UIImage?
+    @State private var keptSeparate = false
+    @State private var addingTag = false
+    @State private var newTag = ""
+
+    private var photo: UIImage? { cardImage ?? storedImage }
 
     var body: some View {
         NavigationStack {
             Form {
+                if let photo {
+                    Section {
+                        CardPhotoHeader(image: photo)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
+                if let merge, !keptSeparate {
+                    mergeBanner(merge)
+                }
+                if !links.isEmpty {
+                    Section {
+                        ContactActionBar(links: links)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
                 Section("Person") {
                     TextField("Name", text: $contact.name)
                     TextField("Position", text: $contact.position)
-                    TextField("Company", text: $contact.company)
+                }
+                Section("Company") {
+                    TextField("Company name", text: $contact.company)
+                    TextField("Office no.", text: $details.office)
+                        .keyboardType(.phonePad)
+                    HStack {
+                        TextField("Website", text: $details.website)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        if let url = Self.webURL(details.website) {
+                            Link(destination: url) {
+                                Image(systemName: "arrow.up.right.square")
+                            }
+                            .accessibilityLabel("Open website")
+                        }
+                    }
                 }
                 Section("Reach them") {
                     TextField("Email", text: $contact.email)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
-                    TextField("Phone", text: $contact.phone)
+                    TextField("Mobile", text: $contact.phone)
                         .keyboardType(.phonePad)
-                    TextField("WhatsApp", text: $contact.whatsapp)
-                        .keyboardType(.phonePad)
+                    HStack {
+                        TextField("WhatsApp", text: $contact.whatsapp)
+                            .keyboardType(.phonePad)
+                        // There's no way to look a number up on WhatsApp;
+                        // most mobiles are on it.
+                        if contact.whatsapp.trimmed.isEmpty, !contact.phone.trimmed.isEmpty {
+                            Button("Same as mobile") { contact.whatsapp = contact.phone.trimmed }
+                                .font(.footnote.weight(.semibold))
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    TextField("LinkedIn", text: $details.linkedin)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     TextField("Address", text: $contact.address)
                 }
-                Section("Notes") {
-                    TextField("Notes", text: $contact.notes, axis: .vertical)
-                        .lineLimit(3...6)
-                    TextField("Tags (comma separated)", text: $contact.tags)
+                Section {
+                    FlowLayout(spacing: 8) {
+                        ForEach(categoryOptions, id: \.self) { tag in
+                            TagChip(title: tag, selected: contact.hasTag(tag)) { toggle(tag) }
+                        }
+                        TagChip(title: "New", selected: false, systemImage: "plus") {
+                            newTag = ""
+                            addingTag = true
+                        }
+                    }
+                    .padding(.vertical, 4)
+                } header: {
+                    Text("Categories")
+                }
+                Section {
+                    TextField("e.g. Follow up to discuss training opportunities",
+                              text: $details.opportunities, axis: .vertical)
+                        .lineLimit(3...8)
+                } header: {
+                    Text("Opportunities")
+                } footer: {
+                    if !details.history.isEmpty {
+                        Text(details.history.joined(separator: "\n"))
+                    }
                 }
             }
-            .navigationTitle(contact.id.isEmpty ? "New contact" : "Edit contact")
+            .alert("New category", isPresented: $addingTag) {
+                TextField("Name", text: $newTag)
+                Button("Add") {
+                    if let tag = account.addTag(newTag), !contact.hasTag(tag) { contact.tagList.append(tag) }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .task {
+                account.learnTags(from: [contact])
+                guard cardImage == nil, !contact.id.isEmpty else { return }
+                storedImage = await CardImageStore.shared.image(for: contact.id, version: contact.cardImageAt,
+                                                                  token: account.token)
+            }
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -274,7 +488,9 @@ struct ContactEditSheet: View {
                         isSaving = true
                         Task {
                             do {
-                                try await onSave(contact)
+                                var toSave = contact
+                                toSave.notes = details.composed
+                                try await onSave(toSave)
                                 dismiss()
                             } catch {
                                 // An expired session takes the app to sign-in,
@@ -294,5 +510,74 @@ struct ContactEditSheet: View {
                 Button("OK", role: .cancel) {}
             } message: { Text(saveError ?? "") }
         }
+    }
+
+    private var links: ContactLinks {
+        ContactLinks(contact, office: details.office, countryCode: account.preferences.countryCode)
+    }
+
+    /// "seatown.com" → https://seatown.com; nil when it isn't a web address.
+    static func webURL(_ raw: String) -> URL? {
+        let text = raw.trimmed
+        guard text.contains("."), !text.contains(" ") else { return nil }
+        let full = text.lowercased().hasPrefix("http") ? text : "https://" + text
+        guard let url = URL(string: full), url.host?.contains(".") == true else { return nil }
+        return url
+    }
+
+    /// Every category, plus any this contact has that the list doesn't.
+    private var categoryOptions: [String] {
+        account.contactTags + contact.tagList.filter { tag in
+            !account.contactTags.contains { ContactTags.same($0, tag) }
+        }
+    }
+
+    private func toggle(_ tag: String) {
+        if contact.hasTag(tag) {
+            contact.tagList.removeAll { ContactTags.same($0, tag) }
+        } else {
+            contact.tagList.append(tag)
+        }
+    }
+
+    private var title: String {
+        if let merge, !keptSeparate { return merge.isLead ? "Update lead" : "Update contact" }
+        return contact.id.isEmpty ? "New contact" : "Edit contact"
+    }
+
+    /// "Already in your contacts": what the scan adds, and a way out when
+    /// the match is wrong.
+    private func mergeBanner(_ merge: ContactMerge) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(merge.isLead
+                      ? "\(merge.match.displayName) is already in your leads"
+                      : "\(merge.match.displayName) is already in your contacts",
+                      systemImage: "person.crop.circle.badge.checkmark")
+                    .font(.subheadline.weight(.semibold))
+                Text(mergeSummary(merge))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 2)
+            Button("Save as a new contact instead") {
+                contact = merge.asNew
+                details = ContactNotes(parsing: merge.asNew.notes)
+                keptSeparate = true
+                onKeepSeparate()
+            }
+            .font(.footnote.weight(.semibold))
+        }
+    }
+
+    private func mergeSummary(_ merge: ContactMerge) -> String {
+        var parts = merge.changes.map { $0 == "Opportunities" ? "opportunities" : $0 }
+        if cardImage != nil { parts.append("card photo") }
+        let target = merge.isLead ? "Saving moves the lead to Contacts" : "Saving updates the contact"
+        guard !parts.isEmpty else { return "Nothing new on this card. \(target) unchanged." }
+        let list = ListFormatter.localizedString(byJoining: parts)
+        let kept = merge.changes.isEmpty ? "" : " The old details are listed under Opportunities."
+        return "\(target) with the new \(list).\(kept)"
     }
 }

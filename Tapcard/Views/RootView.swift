@@ -40,8 +40,9 @@ struct RootView: View {
                     .tabItem { Label("Planner", systemImage: "checklist") }
                 AnalyticsView()
                     .tabItem { Label("Analytics", systemImage: "chart.bar.xaxis") }
-                NavigationStack { SettingsView() }
-                    .tabItem { Label("Settings", systemImage: "gearshape") }
+                // Settings opens from the gear on the Cards tab.
+                AboutView()
+                    .tabItem { Label("About", systemImage: "info.circle") }
             }
             .task {
                 await account.refreshSession()
@@ -49,18 +50,30 @@ struct RootView: View {
                 await account.refreshPreferences()
             }
             // A contact whose save hit an expired session, back after sign-in.
+            // Its card photo, if it was scanned, goes with it.
             .sheet(item: Binding(
                 get: { account.pendingContact },
-                set: { account.pendingContact = $0 })
+                set: { account.pendingContact = $0 }),
+                onDismiss: { Task { await CardImageStore.shared.delete(CardImageStore.pendingID) } }
             ) { draft in
-                ContactEditSheet(contact: draft) { _ = try await account.saveContact($0) }
+                ContactEditSheet(contact: draft) {
+                    let saved = try await account.saveContact($0)
+                    await CardImageStore.shared.adoptPending(as: saved.id, token: account.token)
+                }
             }
         } else {
             WelcomeView()
         }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { account.lockSession() }
+            switch phase {
+            case .background: account.didEnterBackground()
+            case .active:
+                account.checkSessionLifetime()
+                // Pick up changes made on the website or another phone.
+                Task { await account.refreshFromAccount() }
+            default: break
+            }
         }
         // Every card view builds WhatsApp / tel: links with the account's
         // default country code (Settings → Sharing).

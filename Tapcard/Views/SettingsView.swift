@@ -5,13 +5,22 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
 
     @State private var showDeleteConfirm = false
-    @State private var showFeedback = false
     @State private var isDeleting = false
     @State private var deleteError: String?
     @State private var biometricError: String?
     @State private var changingBiometrics = false
     @State private var preferenceError: String?
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+
+    private var securityFooter: String {
+        let how = account.biometricEnabled
+            ? "unlock with \(BiometricAuthService.label)"
+            : "sign in again with an email code, Apple, Google or your password"
+        if account.sessionDuration == .always {
+            return "Each time you open Tapcard, or come back after a minute away, you \(how)."
+        }
+        return "Tapcard stays signed in for \(account.sessionDuration.label). After that you \(how)."
+    }
 
     var body: some View {
         Form {
@@ -23,11 +32,19 @@ struct SettingsView: View {
                         HStack {
                             Label("Card design", systemImage: "paintpalette")
                             Spacer()
-                            Text(design(of: card).designName)
-                                .foregroundStyle(.secondary)
-                            CardDesignBanner(theme: design(of: card))
-                                .frame(width: 34, height: 22)
-                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                            // An uploaded or Apple Intelligence banner is "Custom".
+                            if let banner = customBanner(of: card) {
+                                Text("Custom").foregroundStyle(.secondary)
+                                Color.clear.frame(width: 34, height: 22)
+                                    .overlay { CardImageView(source: banner) }
+                                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                            } else {
+                                Text(design(of: card).designName)
+                                    .foregroundStyle(.secondary)
+                                CardDesignBanner(theme: design(of: card))
+                                    .frame(width: 34, height: 22)
+                                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                            }
                         }
                     }
                     NavigationLink {
@@ -117,8 +134,16 @@ struct SettingsView: View {
                               systemImage: BiometricAuthService.label == "Touch ID" ? "touchid" : "faceid")
                     }
                     .disabled(changingBiometrics || (!account.biometricEnabled && !BiometricAuthService.isAvailable))
+                    Picker(selection: Binding(
+                        get: { account.sessionDuration },
+                        set: { account.setSessionDuration($0) })) {
+                        ForEach(SessionDuration.allCases) { Text($0.label).tag($0) }
+                    } label: {
+                        Label("Stay signed in", systemImage: "clock.badge.checkmark")
+                    }
+                    .pickerStyle(.menu)
                 } header: { Text("Security") }
-                footer: { Text("Tapcard locks when you leave the app and opens with \(BiometricAuthService.label).") }
+                footer: { Text(securityFooter) }
             }
 
             Section {
@@ -138,36 +163,6 @@ struct SettingsView: View {
                 Text(parsingAvailable
                      ? "Apple Intelligence is active: scanned cards are parsed by the on-device model."
                      : "Turn on Apple Intelligence (Settings → Apple Intelligence & Siri) and wait for the model download. It powers smarter card parsing — everything runs on-device.")
-            }
-
-            Section("About") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Tapcard")
-                        .font(.headline)
-                    Text("Tapcard turns any paper business card into a live digital card. Scan a card and it's read entirely on-device; review the details, pick one of 20 illustrated designs, and publish a shareable page with its own link and QR code. Edit everything right on the card, capture leads from people who view it, keep contacts and follow-ups organised in the built-in planner, and watch views, taps and leads in Analytics — all from your phone.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-                LabeledContent("Version", value: appVersion)
-                Link(destination: Constants.privacyPolicyURL) {
-                    Label("Privacy Policy", systemImage: "hand.raised.fill")
-                }
-            }
-
-            Section("Developer") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Tertiary Infotech Academy Pte Ltd")
-                        .font(.subheadline.weight(.medium))
-                    Link("tertiaryinfotech.com", destination: Constants.supportURL)
-                        .font(.footnote)
-                }
-                .padding(.vertical, 2)
-                Button {
-                    showFeedback = true
-                } label: {
-                    Label("Send Feedback", systemImage: "bubble.left.and.bubble.right.fill")
-                }
             }
 
             if account.isSignedIn {
@@ -214,9 +209,7 @@ struct SettingsView: View {
         } message: {
             Text("This permanently deletes your account and all cards you've published. This cannot be undone.")
         }
-        .sheet(isPresented: $showFeedback) {
-            FeedbackSheet()
-        }
+
         .alert("Biometric login", isPresented: Binding(get: { biometricError != nil }, set: { if !$0 { biometricError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(biometricError ?? "") }
@@ -233,6 +226,11 @@ struct SettingsView: View {
     private var primaryCard: SavedCard? { account.cards.first }
 
     private func design(of card: SavedCard) -> CardTheme { card.details?.theme ?? .modern }
+
+    private func customBanner(of card: SavedCard) -> String? {
+        guard let banner = card.details?.coverBanner.trimmed, !banner.isEmpty else { return nil }
+        return banner
+    }
 
     /// The picker list, plus the saved code if it isn't one of ours.
     private var countries: [DialCountry] {
@@ -293,66 +291,5 @@ struct SettingsView: View {
 
     private var parsingAvailable: Bool {
         if #available(iOS 26.0, *) { AIContactExtractor.isAvailable } else { false }
-    }
-
-    private var appVersion: String {
-        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "\(v) (\(b))"
-    }
-}
-
-
-/// Feedback dialog — Title + Message, sent to the Tertiary Infotech WhatsApp
-/// Business line. The wa.me link works whether or not WhatsApp is installed.
-struct FeedbackSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-
-    @State private var title = ""
-    @State private var message = ""
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Title") {
-                    TextField("What's this about?", text: $title)
-                }
-                Section("Message") {
-                    TextEditor(text: $message)
-                        .frame(minHeight: 130)
-                        .scrollContentBackground(.hidden)
-                }
-                Section {
-                    Button {
-                        send()
-                    } label: {
-                        Label("Send via WhatsApp", systemImage: "paperplane.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .disabled(title.trimmed.isEmpty && message.trimmed.isEmpty)
-                } footer: {
-                    Text("Opens WhatsApp to our support line, +65 8866 6375.")
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Theme.background)
-            .navigationTitle("Feedback")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func send() {
-        var components = URLComponents(string: "https://wa.me/6588666375")!
-        let body = "Tapcard feedback — \(title.trimmed)\n\n\(message.trimmed)"
-        components.queryItems = [URLQueryItem(name: "text", value: body)]
-        if let url = components.url { openURL(url) }
-        dismiss()
     }
 }

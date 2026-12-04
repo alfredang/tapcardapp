@@ -37,6 +37,12 @@ struct UserPreferences: Codable, Equatable, Sendable {
     /// WhatsApp → QR code; "" when unset. When set, the WhatsApp QR is the
     /// same as WhatsApp's: scanning adds you as a contact.
     var whatsappQr: String = ""
+    /// The account's contact categories, in order; [] = never changed (the
+    /// app shows `ContactTags.defaults`). Shared with Android and the web.
+    var contactTags: [String] = []
+    /// The server can import LinkedIn profile photos (LinkedIn sign-in is
+    /// configured). Read-only, from GET /api/mobile/settings.
+    var linkedinPhoto = false
 
     init() {}
 
@@ -46,6 +52,8 @@ struct UserPreferences: Codable, Equatable, Sendable {
             .flatMap { $0.isEmpty ? nil : $0 } ?? PhoneNumber.defaultCountryCode
         qrMode = (try? c.decode(QRMode.self, forKey: .qrMode)) ?? .whatsapp
         whatsappQr = (try? c.decode(String.self, forKey: .whatsappQr)) ?? ""
+        contactTags = (try? c.decode([String].self, forKey: .contactTags)) ?? []
+        linkedinPhoto = (try? c.decode(Bool.self, forKey: .linkedinPhoto)) ?? false
     }
 }
 

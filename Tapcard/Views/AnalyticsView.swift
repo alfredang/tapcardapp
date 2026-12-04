@@ -38,43 +38,59 @@ struct AnalyticsView: View {
             }
             .background(Theme.background)
             .navigationTitle("Analytics")
+            .settingsGear()
             .task { await reload() }
             .refreshable { await reload() }
         }
     }
 
     private func totalsRow(_ summary: AnalyticsSummary) -> some View {
-        HStack(spacing: 12) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             statCard("eye.fill", "Views", summary.totals.views)
             statCard("hand.tap.fill", "Taps", summary.totals.taps)
             statCard("person.fill.badge.plus", "Leads", summary.totals.leads)
+            statCard("person.2.fill", "Contacts", summary.totals.contacts)
         }
     }
 
     private func statCard(_ icon: String, _ label: String, _ value: Int) -> some View {
         VStack(spacing: 6) {
             Image(systemName: icon).foregroundStyle(accent)
-            Text("\(value)").font(.title2.bold())
+            Text("\(value)").font(.title2.bold()).contentTransition(.numericText())
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
         .background(Color(.secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private func last30(_ summary: AnalyticsSummary) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Views · last 30 days").font(.subheadline).foregroundStyle(.secondary)
-                Text("\(summary.last30dViews)").font(.title.bold())
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Last 30 days", systemImage: "calendar")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 0) {
+                recentFigure("Views", summary.last30d.views)
+                recentFigure("Taps", summary.last30d.taps)
+                recentFigure("Leads", summary.last30d.leads)
+                recentFigure("Contacts", summary.last30d.contacts)
             }
-            Spacer()
-            Image(systemName: "calendar").font(.title2).foregroundStyle(accent)
         }
         .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func recentFigure(_ label: String, _ value: Int) -> some View {
+        VStack(spacing: 2) {
+            Text("\(value)").font(.title3.bold())
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private func cardsSection(_ summary: AnalyticsSummary) -> some View {
@@ -87,8 +103,13 @@ struct AnalyticsView: View {
                         Text("/c/\(card.slug)").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Label("\(card.views)", systemImage: "eye").font(.caption)
-                    Label("\(card.taps)", systemImage: "hand.tap").font(.caption)
+                    HStack(spacing: 10) {
+                        Label("\(card.views)", systemImage: "eye")
+                        Label("\(card.taps)", systemImage: "hand.tap")
+                        Label("\(card.leads)", systemImage: "person.badge.plus")
+                    }
+                    .font(.caption)
+                    .accessibilityLabel("\(card.views) views, \(card.taps) taps, \(card.leads) leads")
                 }
                 .padding()
                 .background(Color(.secondarySystemGroupedBackground),
@@ -103,7 +124,7 @@ struct AnalyticsView: View {
             Text("By event").font(.headline)
             ForEach(summary.byType.sorted(by: { $0.value > $1.value }), id: \.key) { key, value in
                 HStack {
-                    Text(CRMTask.typeLabel(key))
+                    Text(summary.label(for: key))
                     Spacer()
                     Text("\(value)").foregroundStyle(.secondary)
                 }
@@ -113,6 +134,10 @@ struct AnalyticsView: View {
                 .background(Color(.secondarySystemGroupedBackground),
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
+            Text("Views and taps are counted on your card's web page. A WhatsApp QR opens WhatsApp directly, so its scans can't be counted; the Card link QR's are.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

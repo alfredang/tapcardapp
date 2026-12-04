@@ -81,6 +81,17 @@ struct CardPreviewView: View {
     /// Set by `fullBleed(top:)`: the card spans the screen edge to edge and
     /// its banner reaches up under the status and navigation bars.
     private var bleedTop: CGFloat?
+    /// Set by `photoActions(_:)`: the read-only card (Home) gets a camera
+    /// button on the profile photo, saving straight away.
+    private var photoActions: PhotoActions?
+
+    /// What the profile-photo button does on a read-only card.
+    struct PhotoActions {
+        /// Save the new photo (a data URL, or "" to remove it).
+        let save: (String) -> Void
+        /// "Use my LinkedIn photo", when the server can import it.
+        var importLinkedIn: (() -> Void)?
+    }
 
     init(card: BusinessCard, ctaTitle: String = "Save Contact",
          onCTA: (() -> Void)? = nil) {
@@ -146,7 +157,7 @@ struct CardPreviewView: View {
                 Spacer()
                 ZStack(alignment: .bottomTrailing) {
                     avatar
-                    if isEditing {
+                    if isEditing || photoActions != nil {
                         imageMenu(for: .avatar).offset(x: 4, y: 4)
                     }
                 }
@@ -241,6 +252,13 @@ struct CardPreviewView: View {
         }
     }
 
+    /// A camera button on the profile photo of a read-only card.
+    func photoActions(_ actions: PhotoActions) -> Self {
+        var copy = self
+        copy.photoActions = actions
+        return copy
+    }
+
     /// Edge to edge, the top corners sit off-screen, so only the bottom
     /// ones round.
     func fullBleed(top: CGFloat) -> Self {
@@ -264,6 +282,10 @@ struct CardPreviewView: View {
     }
 
     private func setImage(_ value: String) {
+        if editing == nil, imageTarget == .avatar {
+            photoActions?.save(value)
+            return
+        }
         switch imageTarget {
         case .avatar: editing?.wrappedValue.profilePhoto = value
         case .banner: editing?.wrappedValue.coverBanner = value
@@ -309,6 +331,11 @@ struct CardPreviewView: View {
     /// detached bottom sheet.
     private func imageMenu(for target: ImageTarget) -> some View {
         Menu {
+            if target == .avatar, let importLinkedIn = photoActions?.importLinkedIn {
+                Button(action: importLinkedIn) {
+                    Label("Use my LinkedIn photo", systemImage: "person.crop.square")
+                }
+            }
             Button {
                 imageTarget = target
                 showPhotoPicker = true
@@ -329,16 +356,6 @@ struct CardPreviewView: View {
                 showImageURLPrompt = true
             } label: {
                 Label("Paste image URL", systemImage: "link")
-            }
-            // LinkedIn keeps profile photos behind OAuth, so we can't pull one
-            // silently — open the profile so the photo can be saved or copied,
-            // then imported with either option above.
-            if target == .avatar, let profile = WhatsAppLink.linkedInURL(for: card) {
-                Button {
-                    if let url = URL(string: profile) { openURL(url) }
-                } label: {
-                    Label("Open my LinkedIn photo", systemImage: "person.crop.square")
-                }
             }
             if !(target == .avatar ? card.profilePhoto : card.coverBanner).isEmpty {
                 Button(role: .destructive) {
@@ -618,12 +635,25 @@ struct CardImageView: View {
 /// `CardPreviewView` bound to the same card instantly.
 struct ThemeSwatchGrid: View {
     @Binding var selection: CardTheme
+    /// The card's own banner (uploaded, or made with Apple Intelligence). When
+    /// set, a "Custom" tile leads the grid as the selected design, and picking
+    /// a template clears it so the template's artwork shows again.
+    var customBanner: Binding<String>? = nil
+
+    private var hasCustom: Bool { !(customBanner?.wrappedValue.trimmed.isEmpty ?? true) }
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: 12)], spacing: 14) {
+            if hasCustom, let banner = customBanner?.wrappedValue {
+                customTile(banner)
+            }
             ForEach(CardTheme.allCases) { theme in
+                let isSelected = !hasCustom && selection == theme
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) { selection = theme }
+                    withAnimation(.snappy(duration: 0.2)) {
+                        if hasCustom { customBanner?.wrappedValue = "" }
+                        selection = theme
+                    }
                 } label: {
                     VStack(spacing: 0) {
                         CardDesignBanner(theme: theme).frame(height: 64)
@@ -641,9 +671,9 @@ struct ThemeSwatchGrid: View {
                     .background(theme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius))
                     .overlay(RoundedRectangle(cornerRadius: theme.cornerRadius)
-                        .stroke(selection == theme ? Theme.primary : Theme.border, lineWidth: selection == theme ? 3 : 1))
+                        .stroke(isSelected ? Theme.primary : Theme.border, lineWidth: isSelected ? 3 : 1))
                     .overlay(alignment: .topTrailing) {
-                        if selection == theme {
+                        if isSelected {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(.white, Theme.primary).padding(7)
                         }
@@ -651,10 +681,42 @@ struct ThemeSwatchGrid: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(theme.designName), \(theme.label) design")
-                .accessibilityAddTraits(selection == theme ? .isSelected : [])
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// The card's own banner, in the current design's colours.
+    private func customTile(_ banner: String) -> some View {
+        let theme = selection
+        return VStack(spacing: 0) {
+            Color.clear.frame(height: 64)
+                .overlay { CardImageView(source: banner) }
+                .clipped()
+            Circle().fill(theme.accent)
+                .frame(width: 38, height: 38)
+                .overlay(Image(systemName: "sparkles").foregroundStyle(theme.isDark ? .black : .white))
+                .overlay(Circle().stroke(theme.surface, lineWidth: 3))
+                .padding(.top, -19)
+            Text("Custom").font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.textColor).padding(.top, 5)
+            Text("Your banner · \(theme.designName) colours").font(.caption).foregroundStyle(theme.subtextColor)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 6)
+                .padding(.bottom, 12)
+        }
+        .frame(maxWidth: .infinity)
+        .background(theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: theme.cornerRadius).stroke(Theme.primary, lineWidth: 3))
+        .overlay(alignment: .topTrailing) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.white, Theme.primary).padding(7)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Custom design, your own banner")
+        .accessibilityAddTraits(.isSelected)
     }
 }
 
@@ -695,7 +757,7 @@ struct CardFormFields: View {
         }
 
         Section("Choose a design · 20 templates") {
-            ThemeSwatchGrid(selection: $card.theme)
+            ThemeSwatchGrid(selection: $card.theme, customBanner: $card.coverBanner)
         }
     }
 

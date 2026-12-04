@@ -37,7 +37,7 @@ enum ContactParser {
             if card.website.isEmpty,
                let url = firstMatch(urlRegex, in: line),
                !url.contains("@"),
-               url.contains(".") {
+               isLikelyWebsite(url) {
                 card.website = normalizeURL(url)
                 continue
             }
@@ -152,6 +152,26 @@ enum ContactParser {
                      "floor", "blvd", "lane", "drive", "#", "singapore"]
         let hasDigits = line.contains(where: \.isNumber)
         return hasDigits && hints.contains(where: { lower.contains($0) })
+    }
+
+    /// Common domain endings. Anything else needs "http" or "www." to count
+    /// as a website, so "Grad.Dip", "B.Sc" or "Pte.Ltd" on a card don't.
+    private static let knownTLDs: Set<String> = [
+        "com", "net", "org", "edu", "gov", "mil", "int", "info", "biz", "io", "ai", "co",
+        "app", "dev", "tech", "online", "site", "xyz", "me", "tv", "asia", "global", "group",
+        "pro", "academy", "agency", "consulting", "solutions", "studio", "design", "cloud",
+        "sg", "my", "vn", "id", "th", "ph", "hk", "tw", "cn", "jp", "kr", "in", "au", "nz",
+        "uk", "us", "ca", "de", "fr", "nl", "ch", "ae", "sa", "qa", "gh", "ng", "ke", "za",
+    ]
+
+    /// True for "www.x.y", "https://…" or a host ending in a known domain.
+    static func isLikelyWebsite(_ raw: String) -> Bool {
+        let s = raw.trimmed.lowercased()
+        guard s.contains("."), !s.contains("@"), !s.contains(" ") else { return false }
+        if s.hasPrefix("http://") || s.hasPrefix("https://") || s.hasPrefix("www.") { return true }
+        let host = s.split(separator: "/").first.map(String.init) ?? s
+        guard let tld = host.split(separator: ".").last else { return false }
+        return knownTLDs.contains(String(tld))
     }
 
     private static func normalizeURL(_ raw: String) -> String {

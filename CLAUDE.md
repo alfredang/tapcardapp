@@ -35,7 +35,8 @@ Models/       BusinessCard (scanned/edited fields), CardTheme, PublishedCard
 Services/     CardScannerService (VisionKit), OCRService (Vision), ContactParser,
               TapcardAPI (backend onboarding), KeychainStore
 ViewModels/   ScanViewModel (scan→review→publish), AccountStore  (@MainActor @Observable)
-Views/        Home, ScanFlow, ReviewCard, CardResult, SavedCardDetail, Settings,
+Views/        Home, ScanFlow, ReviewCard, CardResult, SavedCardDetail, Settings (gear on
+              Home), About (tab: version + feedback), Contacts,
               Components/ (ShareSheet)
 Utilities/    Constants (backend URL), QRGenerator (+ Color hex)
 Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
@@ -58,6 +59,47 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   (`AppAppearance`, `@AppStorage`). This replaces the earlier light-only rule. `Theme`
   colours are dynamic (`Color(light:dark:)`); card designs use `Theme.Light` and fixed hex
   so they never change with the app. Don't use `preferredColorScheme` below the root.
+- **Card photos** (1.7.0): a scanned contact's card photo is stored with the account
+  (`PUT/GET/DELETE /api/mobile/contacts/{id}/card-image`, raw JPEG ≤1600 px) and cached in
+  Application Support by `CardImageStore`. A contact's `cardImageAt` (ISO) versions it;
+  offline saves and pre-1.7.0 phone-only photos upload in `syncUploads` on Contacts refresh.
+  Not iCloud: photos must reach Android and the web.
+- **Categories list** syncs as settings `contactTags` (`syncContactTags`); tags learned from
+  contacts stay local until the account's list has loaded (`contactTagsLoaded`).
+- **Analytics** (`GET /api/mobile/analytics`): totals and `last30d` {views, taps, leads, contacts};
+  leads = Lead rows, not LEAD_SUBMIT events; `labels` names the event types. Same source as the
+  web page (`src/lib/analytics-summary.ts` in the backend).
+- **Settings gear** on every tab: `.settingsGear()` (Components/SettingsGear.swift).
+- **No duplicate contacts** (1.7.0): every capture goes through `ContactMatcher.draft`
+  (email > phone > full name; saved contacts beat leads) and `Contact.merged(with:)`
+  (new values win, replaced ones go to the notes). The backend does not de-duplicate.
+- **Stay signed in** (1.7.0): `SessionDuration` (always / 3 / 7 default / 30 days,
+  device setting) checked on launch and on `.active`; Face ID only re-authenticates when
+  it lapses. The plain Keychain `token` is the live session; `biometricToken` is the
+  Face ID copy. Passkeys are not supported yet (needs backend WebAuthn + associated domains).
+- **Categories** (1.7.0): a contact's categories are its comma-separated `tags` (shared with
+  the web CRM). The pick list (`AccountStore.contactTags`, defaults in `ContactTags.defaults`)
+  is per device and learns tags found on contacts; rename/delete PATCH every affected contact.
+  `contactBody` always sends `tags` so clearing works. Leads have no tags on the backend.
+- **Contact notes are structured** (1.7.0): the backend has no office/website/LinkedIn
+  columns, so they live in `notes` as `Office: …` / `Website: …` / `LinkedIn: …` lines
+  (`ContactNotes`). The form shows them as Company fields, the rest as Opportunities, and
+  "Before the card scanned on …" lines as history; it writes `notes` back only on save.
+- **Profile photo** (1.7.0): Home's card has `CardPreviewView.photoActions` (camera button).
+  "Use my LinkedIn photo" is shown only when settings `linkedinPhoto` is true (server has
+  LINKEDIN_CLIENT_ID/SECRET). It tries `/api/mobile/cards/{id}/linkedin-photo`; on "connect"
+  it gets `POST /api/mobile/linkedin/connect` → LinkedIn URL, runs it in
+  `webAuthenticationSession` (callback scheme `tapcard`), and the server returns to
+  `tapcard://linkedin?status=ok|cancelled|error`. Needs a LinkedIn app ("Sign In with
+  LinkedIn using OpenID Connect") with redirect `<site>/api/mobile/linkedin/callback`.
+  Public LinkedIn pages show logged-out visitors only a placeholder photo: don't scrape.
+- **Build with `.env` loaded**: `set -a; source .env; set +a; xcodegen generate`. The Google
+  client IDs are substituted at generate time; without them "Continue with Google" vanishes.
+- **WhatsApp defaults to the mobile** (1.7.0): nothing can check whether a number is on
+  WhatsApp, so `BusinessCard.fillWhatsAppFromMobile()` (scan, card editor),
+  `AccountStore.saveContact` and `ContactEditSheet` fill an empty WhatsApp from the mobile
+  (never the office line). Your own card is filled and saved once
+  (`fillWhatsAppIfMissing`, flag `tapcard.whatsappFilled.<id>`), so clearing it sticks.
 - **Simulator has no camera** → the review screen also supports manual entry ("Enter details
   manually") so the flow is testable without a camera.
 

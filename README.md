@@ -49,7 +49,24 @@ your account.
 The Cards tab's camera button asks **whose card it is**. Someone else's card is read the same
 way (on-device OCR + Apple Intelligence) and opens a pre-filled contact to check and save —
 synced with the web CRM. The Contacts tab also has its own **Scan a business card** button
-beside the QR scan. Website, landline and LinkedIn go into the contact's notes.
+beside the QR scan.
+
+- **Card photo on the contact** — the scanned card is stored with your Tapcard account
+  (`/api/mobile/contacts/{id}/card-image`) and cached on the phone, so it shows on a new
+  iPhone, on Android and on the website.
+- **No duplicates** — a scan is matched against your contacts and leads by email, phone or
+  full name; the match is updated and the replaced values are kept in its notes.
+- **Categories** — Work, Personal, Business, Clients, Investors or your own; filter, rename
+  and reorder them. The list syncs with the account (settings `contactTags`).
+- **Company and Opportunities** — Company name, Office no. and Website; follow-up notes; Call,
+  WhatsApp and Email buttons. WhatsApp defaults to the mobile number.
+
+### Analytics & About
+
+- **Analytics** — views, taps, leads (everyone in your Leads list) and contacts, all time and
+  the last 30 days, per card too. Same numbers as the website (`/api/mobile/analytics`).
+- **About** — version, links and a feedback form sent by WhatsApp or email. Settings is the
+  gear at the top of every tab.
 
 ### Share & settings (mobile-first)
 
@@ -65,7 +82,11 @@ beside the QR scan. Website, landline and LinkedIn go into the contact's notes.
 - **Synced with the web** — Settings read and write the same account preferences as
   [tapcard.tertiaryinfotech.com/settings](https://tapcard.tertiaryinfotech.com/settings)
   (`/api/mobile/settings`), and keep working offline.
-- **Face ID lock** — optionally require Face ID to unlock your account on this device.
+- **Use my LinkedIn photo** — signs in to LinkedIn inside the app
+  (`ASWebAuthenticationSession`, callback `tapcard://linkedin`) and puts the photo on your
+  card. Shown only when the server has LinkedIn sign-in configured.
+- **Stay signed in** — every launch, 3, 7 (default) or 30 days; Face ID unlocks when it lapses.
+- **Appearance** — System, Light or Dark.
 
 ---
 
@@ -77,7 +98,7 @@ beside the QR scan. Website, landline and LinkedIn go into the contact's notes.
 | **Scanning / OCR** | AVFoundation + Vision (`VNDetectDocumentSegmentationRequest`, `VNRecognizeTextRequest`); Apple Intelligence (FoundationModels, iOS 26+) refines the parsed fields |
 | **State** | `@Observable` view models, `@MainActor` isolation |
 | **Networking** | `URLSession` async/await → Tapcard REST API |
-| **Storage** | UserDefaults (created cards) + Keychain (credentials) |
+| **Storage** | Your Tapcard account (cards, contacts, card photos, settings); Keychain (session); Application Support (card photo cache) |
 | **QR** | Core Image `CIQRCodeGenerator` |
 | **Project gen** | XcodeGen (`project.yml`) |
 
@@ -92,8 +113,8 @@ Services/     CardScannerService (single-shot camera), OCRService (Vision), Cont
               AIContactExtractor (Apple Intelligence),
               TapcardAPI (backend onboarding), KeychainStore
 ViewModels/   ScanViewModel (scan→review→publish, shared card reader), AccountStore  (@MainActor @Observable)
-Views/        Home, ScanFlow, ReviewCard, CardResult, SavedCardDetail, Settings,
-              Contacts + ContactScanFlow (scan someone's card into Contacts)
+Views/        Home, ScanFlow, ReviewCard, CardResult, SavedCardDetail, Settings (gear),
+              Contacts + ContactScanFlow, Planner, Analytics, About; Components/
 Utilities/    Constants (backend URL), QRGenerator (+ Color hex), DemoSupport
 Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
 ```
@@ -112,7 +133,9 @@ POST /api/mobile/onboard
 ```
 
 It finds-or-creates the account from the card's email and publishes the digital card in a
-single round-trip, persisting to the same database the Tapcard web app uses.
+single round-trip, persisting to the same database the Tapcard web app uses. After sign-in the
+app uses the bearer-token `/api/mobile/*` routes (cards, contacts and card images, leads,
+planner, settings, analytics, LinkedIn connect), the same data the website shows.
 
 ---
 
@@ -125,6 +148,7 @@ single round-trip, persisting to the same database the Tapcard web app uses.
 ### Build & run
 
 ```bash
+set -a; source .env; set +a   # Google client IDs are substituted at generate time
 xcodegen generate
 xcodebuild -project Tapcard.xcodeproj -scheme Tapcard \
   -destination 'platform=iOS Simulator,name=iPhone 17' build CODE_SIGNING_ALLOWED=NO
@@ -139,9 +163,9 @@ xcodebuild -project Tapcard.xcodeproj -scheme Tapcard \
 
 - Scanning, OCR and parsing run **on-device** with Vision — no third-party SDKs.
 - Only the card you publish (your name, contact details and email) — and the contacts you
-  choose to save from other people's cards — are sent to your Tapcard account; `PrivacyInfo.xcprivacy` declares this as app-functionality data, not tracking.
+  choose to save from other people's cards, with their card photos — are sent to your Tapcard account; `PrivacyInfo.xcprivacy` declares this as app-functionality data, not tracking.
 - Full policy: [tapcard.tertiaryinfotech.com/privacy](https://tapcard.tertiaryinfotech.com/privacy)
-  — linked from Settings → About and from the App Store listing.
+  — linked from the About tab and from the App Store listing.
 
 ---
 

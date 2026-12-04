@@ -37,25 +37,25 @@ final class TapcardFeatureTests: XCTestCase {
         app.launchEnvironment["TAPCARD_DEMO"] = "1"
         app.launch()
         capture(app, name: "Appearance cards default")
-        app.tabBars.buttons["Settings"].tap()
+        openSettings(app)
         let dark = app.buttons["Dark"].firstMatch
         if !dark.waitForExistence(timeout: 5) { app.swipeUp() }
         XCTAssertTrue(dark.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["System"].firstMatch.isSelected, "System is the default")
         dark.tap()
         capture(app, name: "Appearance settings dark")
-        app.tabBars.buttons["Cards"].tap()
+        openTab(app, "Cards")
         capture(app, name: "Appearance cards dark")
-        app.tabBars.buttons["Contacts"].tap()
+        openTab(app, "Contacts")
         app.navigationBars.buttons["Add"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["New contact"].waitForExistence(timeout: 5))
         capture(app, name: "Appearance contact form dark")
         app.buttons["Cancel"].tap()
-        app.tabBars.buttons["Planner"].tap()
+        openTab(app, "Planner")
         capture(app, name: "Appearance planner dark")
-        app.tabBars.buttons["Analytics"].tap()
+        openTab(app, "Analytics")
         capture(app, name: "Appearance analytics dark")
-        app.tabBars.buttons["Settings"].tap()
+        openSettings(app)
         app.buttons["Light"].firstMatch.tap()
         capture(app, name: "Appearance settings light")
         app.buttons["System"].firstMatch.tap()
@@ -76,7 +76,7 @@ final class TapcardFeatureTests: XCTestCase {
         // The simulator has no camera; the flow still opens the scanner.
         XCTAssertTrue(app.staticTexts["Camera unavailable"].waitForExistence(timeout:5))
         app.buttons["Close"].tap()
-        app.tabBars.buttons["Contacts"].tap()
+        openTab(app, "Contacts")
         XCTAssertTrue(app.navigationBars.buttons["Scan a business card"].waitForExistence(timeout:5))
         XCTAssertTrue(app.navigationBars.buttons["Scan a QR code"].exists)
     }
@@ -85,7 +85,7 @@ final class TapcardFeatureTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["TAPCARD_DEMO"] = "1"
         app.launch()
-        app.tabBars.buttons["Settings"].tap()
+        openSettings(app)
         XCTAssertTrue(app.staticTexts["WhatsApp chats with"].waitForExistence(timeout:5))
         XCTAssertTrue(app.staticTexts["+65 9123 4567"].exists)
         capture(app, name: "Settings sharing")
@@ -100,7 +100,7 @@ final class TapcardFeatureTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'QR code opens'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["LinkedIn"].firstMatch.waitForExistence(timeout:5))
         app.buttons["LinkedIn"].firstMatch.tap()
-        app.tabBars.buttons["Cards"].tap()
+        openTab(app, "Cards")
         app.swipeUp()
         XCTAssertTrue(app.staticTexts["Scan to connect on LinkedIn"].waitForExistence(timeout:5))
     }
@@ -110,7 +110,7 @@ final class TapcardFeatureTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["TAPCARD_DEMO"] = "1"
         app.launch()
-        app.tabBars.buttons["Settings"].tap()
+        openSettings(app)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Card design'")).firstMatch.tap()
         let alpine = app.buttons["Alpine, Forest design"]
         XCTAssertTrue(alpine.waitForExistence(timeout: 5))
@@ -172,7 +172,12 @@ final class TapcardFeatureTests: XCTestCase {
             app.swipeDown()
         }
         capture(app, name: "Selected Facet card")
-        app.buttons["Settings"].firstMatch.tap()
+        // Leave the card editor; Settings is the gear on the Cards tab.
+        for _ in 0..<3 where !app.navigationBars.buttons["Settings"].exists {
+            if app.navigationBars.buttons.firstMatch.exists { app.navigationBars.buttons.firstMatch.tap() }
+        }
+        for _ in 0..<8 where !app.buttons["Settings"].firstMatch.isHittable { app.swipeDown() }
+        openSettings(app)
         XCTAssertTrue(app.switches["Log in with Face ID"].waitForExistence(timeout:5))
     }
 
@@ -207,7 +212,7 @@ final class TapcardFeatureTests: XCTestCase {
         app.swipeUp()
         XCTAssertTrue(app.staticTexts["Scan to add me on WhatsApp"].waitForExistence(timeout:5))
         capture(app, name: "WhatsApp contact QR")
-        app.tabBars.buttons["Settings"].tap()
+        openSettings(app)
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'WhatsApp QR'")).firstMatch
         if !row.waitForExistence(timeout:3) { app.swipeUp() }
         XCTAssertTrue(row.waitForExistence(timeout:5))
@@ -236,4 +241,20 @@ final class TapcardFeatureTests: XCTestCase {
         } catch { XCTFail("Couldn't save screenshot: " + error.localizedDescription) }
     }
 
+
+    /// A tab, on iPhone (bottom tab bar) or iPad (tab bar at the top).
+    @MainActor
+    private func openTab(_ app: XCUIApplication, _ name: String) {
+        let inTabBar = app.tabBars.buttons[name]
+        if inTabBar.waitForExistence(timeout: 2) { inTabBar.tap(); return }
+        app.buttons[name].firstMatch.tap()
+    }
+
+    /// Settings is the gear at the top of every tab (1.7.0).
+    @MainActor
+    private func openSettings(_ app: XCUIApplication) {
+        let gear = app.navigationBars.buttons["Settings"].firstMatch
+        if gear.waitForExistence(timeout: 3) { gear.tap(); return }
+        app.buttons["Settings"].firstMatch.tap()
+    }
 }

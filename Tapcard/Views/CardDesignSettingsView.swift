@@ -43,10 +43,16 @@ struct CardDesignSettingsView: View {
                     }
                 }
 
-                section("Design · 20 templates", footer: nil) {
-                    ThemeSwatchGrid(selection: Binding(
-                        get: { details.theme },
-                        set: { apply(theme: $0, accent: details.accentColor) }))
+                section(hasCustomBanner ? "Design · custom" : "Design · 20 templates",
+                        footer: hasCustomBanner
+                            ? "Your own banner is on the card. Pick a template to use its artwork instead."
+                            : nil) {
+                    ThemeSwatchGrid(
+                        selection: Binding(
+                            get: { details.theme },
+                            set: { pickTemplate($0) }),
+                        // Cleared by picking a template; pickTemplate saves both at once.
+                        customBanner: Binding(get: { details.coverBanner }, set: { _ in }))
                 }
 
                 Label("Saved automatically — your web card updates too.", systemImage: "checkmark.icloud")
@@ -190,6 +196,21 @@ struct CardDesignSettingsView: View {
             }
             isSavingImage = false
         }
+    }
+
+    private var hasCustomBanner: Bool { !details.coverBanner.trimmed.isEmpty }
+
+    /// A template replaces a custom banner (one save for both); otherwise
+    /// only the design changes.
+    private func pickTemplate(_ theme: CardTheme) {
+        guard hasCustomBanner else {
+            apply(theme: theme, accent: details.accentColor)
+            return
+        }
+        var updated = details
+        updated.theme = theme
+        updated.coverBanner = ""
+        save(updated)
     }
 
     private func apply(theme: CardTheme, accent: String) {

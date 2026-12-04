@@ -78,6 +78,7 @@ final class ScanViewModel {
             }
         }
         parsed.decomposeAddressIfNeeded()
+        parsed.fillWhatsAppFromMobile()
         return (parsed, usedAI)
     }
 

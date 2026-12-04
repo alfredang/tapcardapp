@@ -248,6 +248,7 @@ struct FeatureCard: View {
 6. **Implement State Restoration**: Use `@SceneStorage` for preserving user state
 7. **Support iPad Multitasking**: Design for split view and slide over
 8. **Test on Device**: Simulator doesn't capture full haptic and performance experience
+- **Google sign-in shows the account chooser**: open the handoff in a shared `ASWebAuthenticationSession` (`prefersEphemeralWebBrowserSession = false`) and have the server send `prompt=select_account`; an ephemeral session or a missing prompt signs the user straight into the wrong account. Gate: `~/.claude/skills/tia-frontend-design/scripts/check_google_account_chooser.sh <app> <backend>`.
 
 ## Common Issues
 

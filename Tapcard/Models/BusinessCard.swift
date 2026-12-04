@@ -211,3 +211,16 @@ extension String {
         return range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 }
+
+extension BusinessCard {
+    /// WhatsApp defaults to the mobile. Nothing can look a number up on
+    /// WhatsApp (there's no public API), and nearly every mobile here is on
+    /// it — it's also the number the WhatsApp QR already chats with. Never
+    /// the office line. Returns whether it filled the field.
+    @discardableResult
+    mutating func fillWhatsAppFromMobile() -> Bool {
+        guard whatsapp.trimmed.isEmpty, mobile.filter(\.isNumber).count >= 6 else { return false }
+        whatsapp = mobile.trimmed
+        return true
+    }
+}

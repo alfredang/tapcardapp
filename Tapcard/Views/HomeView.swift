@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 
 /// Landing screen. Two states, driven by whether the account has a card yet:
 ///
@@ -20,6 +21,17 @@ struct HomeView: View {
     @State private var pendingDelete: SavedCard?
     @State private var deleteError: String?
     @State private var showShare = false
+    /// Profile-photo button on the card: work in progress, and what to say.
+    @State private var photoBusy = false
+    @State private var photoMessage: PhotoMessage?
+    @Environment(\.openURL) private var openURL
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    struct PhotoMessage: Identifiable {
+        let id = UUID()
+        let title: String
+        let text: String
+    }
 
     private var accent: Color { Color(hex: Constants.accentHex) }
 
@@ -37,6 +49,24 @@ struct HomeView: View {
             }
             .navigationDestination(item: $editingCard) { card in
                 EditCardView(saved: card)
+            }
+            // No photo yet: the LinkedIn one by default (quietly, daily at most).
+            .task(id: primaryCard?.id) {
+                if let id = primaryCard?.id {
+                    await account.fillWhatsAppIfMissing(cardID: id)
+                    await account.importLinkedInPhotoIfMissing(cardID: id)
+                }
+            }
+            .overlay {
+                if photoBusy {
+                    ProgressView().controlSize(.large)
+                        .padding(24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+            .alert(item: $photoMessage) { message in
+                Alert(title: Text(message.title), message: Text(message.text),
+                      dismissButton: .default(Text("OK")))
             }
             .confirmationDialog(
                 "Delete this card?",
@@ -83,6 +113,7 @@ struct HomeView: View {
                     } label: {
                         Image(systemName: "gearshape")
                     }
+                    .accessibilityLabel("Settings")
                 }
             }
             .confirmationDialog("Whose business card is this?", isPresented: $askWhoseCard,
@@ -166,6 +197,76 @@ struct HomeView: View {
     private func identityHeader(for card: SavedCard) -> CardPreviewView {
         CardPreviewView(card: details(of: card), ctaTitle: "Share my card") {
             showShare = true
+        }
+        .photoActions(.init(
+            save: { photo in Task { await savePhoto(photo, on: card) } },
+            // Offered only when the server can read LinkedIn photos.
+            importLinkedIn: account.preferences.linkedinPhoto
+                ? { Task { await importLinkedInPhoto(for: card) } } : nil
+        ))
+    }
+
+    private func savePhoto(_ photo: String, on card: SavedCard) async {
+        let original = details(of: card)
+        var updated = original
+        updated.profilePhoto = photo
+        photoBusy = true
+        if let error = await account.saveCard(card.id, details: updated, editedFrom: original) {
+            photoMessage = PhotoMessage(title: "Couldn't save the photo", text: error)
+        }
+        photoBusy = false
+    }
+
+    private func importLinkedInPhoto(for card: SavedCard) async {
+        photoBusy = true
+        let result = await account.importLinkedInPhoto(cardID: card.id)
+        photoBusy = false
+        switch result {
+        case .imported:
+            break
+        case .needsConnect:
+            await connectLinkedIn(for: card)
+        case .failed(let error):
+            photoMessage = PhotoMessage(title: "Couldn't get your LinkedIn photo", text: error)
+        }
+    }
+
+    /// First time: sign in to LinkedIn right here, in the system sign-in
+    /// sheet (one tap when Safari is already signed in to LinkedIn). The
+    /// server sets the photo and hands back to tapcard://linkedin.
+    private func connectLinkedIn(for card: SavedCard) async {
+        guard let token = account.token else { return }
+        let url: URL
+        do {
+            url = try await TapcardAPI.linkedInConnectURL(token: token, cardID: card.id)
+        } catch APIError.server(let message) where message.localizedCaseInsensitiveContains("switched on") {
+            photoMessage = PhotoMessage(
+                title: "LinkedIn photos aren't available yet",
+                text: "Tapcard can't read LinkedIn photos yet. Choose a photo or create one with Apple Intelligence for now.")
+            return
+        } catch {
+            photoMessage = PhotoMessage(title: "Couldn't reach LinkedIn", text: error.localizedDescription)
+            return
+        }
+        let callback: URL
+        do {
+            callback = try await webAuthenticationSession.authenticate(
+                using: url, callbackURLScheme: "tapcard", preferredBrowserSession: .shared)
+        } catch {
+            return   // Closed the sheet.
+        }
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        switch items.first(where: { $0.name == "status" })?.value {
+        case "ok":
+            photoBusy = true
+            await account.refreshServerCards()
+            photoBusy = false
+        case "cancelled":
+            break
+        default:
+            photoMessage = PhotoMessage(
+                title: "Couldn't get your LinkedIn photo",
+                text: items.first(where: { $0.name == "message" })?.value ?? "LinkedIn sign-in failed. Please try again.")
         }
     }
 

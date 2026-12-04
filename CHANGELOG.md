@@ -3,6 +3,97 @@
 All notable changes to Tapcard (iOS) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
+## [1.7.0] — 2026-12-04 · build 21
+
+### Added
+- **Feedback form in About**: a Title and a Message, then Send via WhatsApp
+  (+65 8866 6375) or Send via Email (enquiry@tertiaryinfotech.com); the app
+  version is added to the note.
+- **WhatsApp fills itself in from the mobile.** Your card's empty WhatsApp
+  field is set to your mobile once (the number the WhatsApp QR already chats
+  with), so the card shows a WhatsApp row that matches the QR; clearing it
+  afterwards is respected. Scanned cards, new contacts and contacts opened
+  for editing get the same default. Nothing can check whether a number is on
+  WhatsApp (WhatsApp has no lookup API), so the mobile is the default.
+- **The scanned business card is shown on the contact.** The card photo sits
+  at the top of the contact's form (tap for full screen, pinch to zoom) and as
+  a thumbnail in the Contacts list. It is stored with your Tapcard account, so
+  it is there on a new iPhone, on Android and on the website; this phone keeps
+  a copy for offline use. Photos kept only on the phone by earlier builds are
+  uploaded on the next Contacts refresh.
+- **Everything follows your account.** Your contact categories (names and
+  order) now sync with the account too, so a new iPhone or Android phone and
+  the website show the same list. Cards, contacts, leads, notes, planner and
+  settings already did.
+- **Settings gear on every tab** (Cards, Contacts, Planner, Analytics, About).
+- **Stay signed in** (Settings → Security): every time you open the app, or
+  3, 7 (default) or 30 days. When it runs out you unlock with Face ID, or sign
+  in again with an email code, Apple, Google or your password. With Face ID on,
+  the app no longer asks on every switch, only when the time is up; people
+  who already used Face ID unlock start on "Every time" until they choose.
+
+- **Categories for contacts.** File contacts under Work, Personal, Business,
+  Clients and Investors, or your own. Tap categories on a contact's form, filter
+  the Contacts list with the category bar, and add, rename, reorder or delete
+  categories (the slider button). Renaming or deleting updates every contact
+  in it. Categories are the contact's tags, so they show and sync on the web.
+
+- **Company section on a contact:** Company name, Office no. and Website
+  (with a button to open it). LinkedIn has its own field under Reach them.
+- **Notes are now Opportunities**: follow-ups such as "Follow up to discuss
+  training opportunities". When a re-scan replaces details, the old ones are
+  listed under it.
+
+- **Call, WhatsApp and Email buttons** at the top of a contact (long-press a
+  contact in the list for the same). Call asks mobile or office when both are
+  set; WhatsApp opens a chat with the WhatsApp number, or the mobile.
+- A scanned card's mobile fills an empty WhatsApp number, and the form offers
+  "Same as mobile". (iOS gives apps no way to check that a number is on
+  WhatsApp; WhatsApp says so when you open the chat.)
+
+- **Profile photo button on the Cards tab:** Use my LinkedIn photo, Choose
+  from Photos, Create with Apple Intelligence, Paste image URL or Remove,
+  saved straight to the card. "Use my LinkedIn photo" signs in to LinkedIn
+  right in the app (one tap when Safari is already signed in to LinkedIn) and
+  puts the photo on your card; no trip to the website. It shows once the
+  Tapcard server has LinkedIn sign-in switched on. A card with no photo tries
+  the LinkedIn photo quietly, at most once a day, once LinkedIn is connected.
+- **Changes made on the website show when you come back to the app** (cards
+  and settings reload on return, at most every 30 seconds), not only after a
+  restart.
+
+- **About tab** in place of the Settings tab (Settings stays on the gear at
+  the top of the Cards tab): what Tapcard is, its version, links, and a
+  feedback form (Title and Message) that sends by WhatsApp or email with the
+  app version.
+  About and Feedback are no longer in Settings.
+
+- **Custom designs are shown as Custom.** A card whose banner is your own
+  photo or made with Apple Intelligence reads "Custom" (with its thumbnail)
+  in Settings → Card design, and leads the design grid as the selected
+  "Custom" tile. Picking a template switches back to its artwork.
+
+### Fixed
+- **Analytics shows the right numbers.** Leads counts everyone in your Leads
+  list (it counted only web-form submissions, so it showed 0), and a new
+  Contacts tile counts your saved contacts. "Last 30 days" shows views, taps,
+  leads and contacts. Events read "QR scans", "WhatsApp clicks", "Contact
+  downloads". The numbers match the website's Analytics page.
+- A degree or abbreviation on a card ("Grad.Dip", "B.Sc", "Pte.Ltd") is no
+  longer read as the website: a website now needs http, www. or a real domain
+  ending.
+- Removing a contact's last tag now clears it on the server (an empty tag
+  list used to be left out of the save).
+
+### Changed
+- **Scanning someone you already have updates them instead of adding a
+  duplicate.** A scan is matched against your contacts and leads by email,
+  phone or full name. The match opens with the card's new details filled in
+  (a new email, phone, title, company or address) and the new card photo;
+  the values it replaced are kept in the notes. "Save as a new contact
+  instead" is there when the match is wrong. A matched lead moves into
+  Contacts. QR scans and "Save as contact" on a lead check for duplicates too.
+
 ## [1.6.9] — 2026-11-26 · build 19
 
 ### Fixed

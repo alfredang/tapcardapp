@@ -71,7 +71,7 @@ extension BusinessCard {
         email = pick(ai.email, email)
         mobile = pick(ai.mobile, mobile)
         officePhone = pick(ai.officePhone, officePhone)
-        website = pick(ai.website, website)
+        if ContactParser.isLikelyWebsite(ai.website) { website = pick(ai.website, website) }
         address = pick(ai.address, address)
     }
 }

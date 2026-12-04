@@ -21,7 +21,9 @@ struct EditCardView: View {
         if initial.fullName.trimmed.isEmpty { initial.fullName = saved.fullName }
         if initial.company.trimmed.isEmpty { initial.company = saved.company }
         original = initial
-        _card = State(initialValue: initial)
+        var editing = initial
+        editing.fillWhatsAppFromMobile()
+        _card = State(initialValue: editing)
     }
 
     var body: some View {

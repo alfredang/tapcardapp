@@ -193,6 +193,27 @@ extension TapcardAPI {
         return try decode(CardsWire.self, from: data).cards ?? []
     }
 
+    /// Set the card's profile photo from the owner's LinkedIn (the server
+    /// reads it through the LinkedIn sign-in connected on the website and
+    /// stores a copy in the card). Throws the server's reason otherwise, e.g.
+    /// "Connect your LinkedIn account first."
+    static func importLinkedInPhoto(token: String, cardID: String) async throws {
+        _ = try await request("POST", "/api/mobile/cards/\(cardID)/linkedin-photo", token: token)
+    }
+
+    private struct LinkedInConnectWire: Codable { let url: String? }
+
+    /// LinkedIn's sign-in page for connecting LinkedIn from the app. The
+    /// server finishes the sign-in, sets the card's photo and returns to
+    /// `tapcard://linkedin?status=…`.
+    static func linkedInConnectURL(token: String, cardID: String) async throws -> URL {
+        let data = try await request("POST", "/api/mobile/linkedin/connect", token: token,
+                                     body: ["cardId": cardID])
+        guard let raw = try decode(LinkedInConnectWire.self, from: data).url,
+              let url = URL(string: raw) else { throw APIError.invalidResponse }
+        return url
+    }
+
     /// Delete a published card (the server enforces ownership).
     static func deleteCard(token: String, id: String) async throws {
         _ = try await request("DELETE", "/api/mobile/cards/\(id)", token: token)
@@ -266,11 +287,13 @@ extension TapcardAPI {
         let address: String?
         let notes: String?
         let tags: String?
+        let cardImageAt: String?
 
         var model: Contact {
             Contact(id: id, name: name ?? "", company: company ?? "", position: position ?? "",
                     email: email ?? "", phone: phone ?? "", whatsapp: whatsapp ?? "",
-                    address: address ?? "", notes: notes ?? "", tags: tags ?? "")
+                    address: address ?? "", notes: notes ?? "", tags: tags ?? "",
+                    cardImageAt: cardImageAt ?? "")
         }
     }
 
@@ -279,7 +302,10 @@ extension TapcardAPI {
         func put(_ key: String, _ value: String) { if !value.trimmed.isEmpty { body[key] = value.trimmed } }
         put("company", c.company); put("position", c.position); put("email", c.email)
         put("phone", c.phone); put("whatsapp", c.whatsapp); put("address", c.address)
-        put("notes", c.notes); put("tags", c.tags)
+        put("notes", c.notes)
+        // Always sent, empty included: removing a contact's last category
+        // must clear it on the server.
+        body["tags"] = ContactTags.join(c.tagList)
         return body
     }
 
@@ -302,6 +328,44 @@ extension TapcardAPI {
 
     static func deleteContact(token: String, id: String) async throws {
         _ = try await request("DELETE", "/api/mobile/contacts/\(id)", token: token)
+    }
+
+    // ─── Contact card photos (stored with the account) ──────────────────────
+
+    private struct CardImageWire: Codable { let cardImageAt: String? }
+
+    /// Store a contact's card photo. Returns its new `cardImageAt`.
+    static func uploadCardImage(token: String, contactID: String, jpeg: Data) async throws -> String {
+        var request = URLRequest(url: Constants.apiBaseURL.appendingPathComponent("/api/mobile/contacts/\(contactID)/card-image"))
+        request.httpMethod = "PUT"
+        request.timeoutInterval = 60
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.upload(for: request, from: jpeg)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw sessionExpired(token) }
+        guard (200...299).contains(status),
+              let version = try? JSONDecoder().decode(CardImageWire.self, from: data).cardImageAt
+        else { throw APIError.server("Couldn't upload the card photo (\(status))") }
+        return version
+    }
+
+    /// A contact's card photo, or nil when it has none.
+    static func fetchCardImage(token: String, contactID: String) async throws -> Data? {
+        var request = URLRequest(url: Constants.apiBaseURL.appendingPathComponent("/api/mobile/contacts/\(contactID)/card-image"))
+        request.timeoutInterval = 30
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 { throw sessionExpired(token) }
+        if status == 404 { return nil }
+        guard (200...299).contains(status) else { throw APIError.server("Server error (\(status))") }
+        return data
+    }
+
+    static func deleteCardImage(token: String, contactID: String) async throws {
+        _ = try await request("DELETE", "/api/mobile/contacts/\(contactID)/card-image", token: token)
     }
 
     // ─── Leads inbox ────────────────────────────────────────────────────────

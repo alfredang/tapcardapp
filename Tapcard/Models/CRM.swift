@@ -15,6 +15,9 @@ struct Contact: Codable, Identifiable, Equatable, Sendable {
     var address: String = ""
     var notes: String = ""
     var tags: String = ""
+    /// When the contact's card photo last changed on the server (ISO), ""
+    /// when it has none. Read-only: set by the server on photo upload.
+    var cardImageAt: String = ""
 
     var displayName: String {
         !name.isEmpty ? name : (!company.isEmpty ? company : (!email.isEmpty ? email : "Unnamed contact"))
@@ -52,12 +55,15 @@ extension BusinessCard {
     /// landline or LinkedIn field, so those go into the notes.
     func toContact() -> Contact {
         let mobileFirst = mobile.trimmed.isEmpty ? officePhone.trimmed : mobile.trimmed
+        // No app can check whether a number is on WhatsApp; a card's mobile
+        // usually is, so it fills an empty WhatsApp (never the office line).
+        let whatsappNumber = whatsapp.trimmed.isEmpty ? mobile.trimmed : whatsapp.trimmed
         var notes: [String] = []
         if !mobile.trimmed.isEmpty, !officePhone.trimmed.isEmpty { notes.append("Office: \(officePhone.trimmed)") }
         if !website.trimmed.isEmpty { notes.append("Website: \(website.trimmed)") }
         if !linkedin.trimmed.isEmpty { notes.append("LinkedIn: \(linkedin.trimmed)") }
         return Contact(name: fullName.trimmed, company: company.trimmed, position: jobTitle.trimmed,
-                       email: email.trimmed, phone: mobileFirst, whatsapp: whatsapp.trimmed,
+                       email: email.trimmed, phone: mobileFirst, whatsapp: whatsappNumber,
                        address: composedAddress, notes: notes.joined(separator: "\n"))
     }
 }
@@ -101,10 +107,23 @@ struct Appointment: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// Headline counts across all of the user's cards.
+/// Views and taps on your cards; leads = everyone in your Leads list (card
+/// form, app, import); contacts = your saved contacts.
 struct AnalyticsTotals: Codable, Equatable, Sendable {
     var views: Int = 0
     var taps: Int = 0
     var leads: Int = 0
+    var contacts: Int = 0
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        views = (try? c.decodeIfPresent(Int.self, forKey: .views)) ?? 0
+        taps = (try? c.decodeIfPresent(Int.self, forKey: .taps)) ?? 0
+        leads = (try? c.decodeIfPresent(Int.self, forKey: .leads)) ?? 0
+        contacts = (try? c.decodeIfPresent(Int.self, forKey: .contacts)) ?? 0
+    }
 }
 
 /// Per-card performance row.
@@ -114,15 +133,68 @@ struct CardStats: Codable, Identifiable, Equatable, Sendable {
     var slug: String = ""
     var views: Int = 0
     var taps: Int = 0
+    var leads: Int = 0
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        slug = (try? c.decodeIfPresent(String.self, forKey: .slug)) ?? ""
+        views = (try? c.decodeIfPresent(Int.self, forKey: .views)) ?? 0
+        taps = (try? c.decodeIfPresent(Int.self, forKey: .taps)) ?? 0
+        leads = (try? c.decodeIfPresent(Int.self, forKey: .leads)) ?? 0
+    }
 }
 
-/// Card-performance summary — mirrors GET /api/mobile/analytics. `byType`
-/// maps raw event names (VIEW, QR_SCAN, EMAIL_CLICK, …) to counts.
+/// Card-performance summary — mirrors GET /api/mobile/analytics (the same
+/// numbers as the web's /analytics). `byType` maps raw event names (VIEW,
+/// QR_SCAN, …) to counts; `labels` gives their display names.
 struct AnalyticsSummary: Codable, Equatable, Sendable {
-    var totals: AnalyticsTotals = AnalyticsTotals()
+    var totals = AnalyticsTotals()
+    var last30d = AnalyticsTotals()
     var byType: [String: Int] = [:]
-    var last30dViews: Int = 0
+    var labels: [String: String] = [:]
     var cards: [CardStats] = []
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        totals = (try? c.decodeIfPresent(AnalyticsTotals.self, forKey: .totals)) ?? AnalyticsTotals()
+        byType = (try? c.decodeIfPresent([String: Int].self, forKey: .byType)) ?? [:]
+        labels = (try? c.decodeIfPresent([String: String].self, forKey: .labels)) ?? [:]
+        cards = (try? c.decodeIfPresent([CardStats].self, forKey: .cards)) ?? []
+        if let recent = try? c.decodeIfPresent(AnalyticsTotals.self, forKey: .last30d) {
+            last30d = recent
+        } else {
+            // Servers before 1.7.0 sent only the views.
+            last30d.views = (try? c.decodeIfPresent(Int.self, forKey: .last30dViews)) ?? 0
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case totals, last30d, last30dViews, byType, labels, cards
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(totals, forKey: .totals)
+        try c.encode(last30d, forKey: .last30d)
+        try c.encode(byType, forKey: .byType)
+        try c.encode(labels, forKey: .labels)
+        try c.encode(cards, forKey: .cards)
+    }
+
+    /// Display name for an event type: the server's, else ours.
+    func label(for type: String) -> String {
+        if let label = labels[type], !label.isEmpty { return label }
+        return Self.fallbackLabels[type] ?? type.replacingOccurrences(of: "_", with: " ").lowercased().capitalizedFirst
+    }
+
+    static let fallbackLabels: [String: String] = [
+        "VIEW": "Card views", "QR_SCAN": "QR scans", "WHATSAPP_CLICK": "WhatsApp clicks",
+        "VCF_DOWNLOAD": "Contact downloads", "EMAIL_CLICK": "Email clicks",
+        "PHONE_CLICK": "Phone clicks", "WEBSITE_CLICK": "Website clicks",
+        "SOCIAL_CLICK": "Social clicks", "LEAD_SUBMIT": "Lead forms sent",
+    ]
 }
 
 extension String {
