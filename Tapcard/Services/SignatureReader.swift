@@ -8,14 +8,20 @@ import CoreGraphics
 /// card photo is drawn from the details (`ContactBanner`).
 enum SignatureReader {
 
-    static func read(_ cgImage: CGImage) async throws -> Contact {
+    static func read(_ cgImage: CGImage, ownEmails: Set<String> = []) async throws -> Contact {
         let lines = try await OCRService.recognizeLines(in: cgImage)
-        return await contact(fromLines: lines)
+        return await contact(fromLines: lines, ownEmails: ownEmails)
     }
 
     /// The contact in OCR lines of a screenshot. `useAI: false` gives the
     /// heuristic parse alone (tests, devices without Apple Intelligence).
-    static func contact(fromLines rawLines: [String], useAI: Bool = true) async -> Contact {
+    /// `ownEmails` are yours (account, your cards): the To/Cc of an email, never the contact's.
+    static func contact(fromLines rawLines: [String], useAI: Bool = true,
+                        ownEmails: Set<String> = []) async -> Contact {
+        let own = Set(ownEmails.map { $0.lowercased() })
+        // An email header in view ("from: Natalie Oh <natalie_oh@…>"): the sender's
+        // address is the contact's email, and their name when no signature shows.
+        let sender = ContactParser.emailSender(in: rawLines, excluding: own)
         let lines = ContactParser.signatureLines(rawLines)
         var card = ContactParser.parse(lines: lines, signature: true)
         let labelled = (mobile: card.mobile, office: card.officePhone)
@@ -28,6 +34,11 @@ enum SignatureReader {
                 card.mobile = labelled.mobile
                 card.officePhone = labelled.office
             }
+        }
+        if own.contains(card.email.lowercased()) { card.email = "" }
+        if let sender {
+            card.email = sender.email
+            if card.fullName.trimmingCharacters(in: .whitespaces).isEmpty { card.fullName = sender.name }
         }
         card.decomposeAddressIfNeeded()
         card.fillWhatsAppFromMobile()

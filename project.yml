@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "1.7.0"
-    CURRENT_PROJECT_VERSION: "21"
+    MARKETING_VERSION: "1.8.0"
+    CURRENT_PROJECT_VERSION: "22"
     DEVELOPMENT_TEAM: "GU9WTSTX9M"   # Tertiary Infotech (paid) — same team as Tertiary Scanner / RunTrack GPS
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -49,7 +49,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSFaceIDUsageDescription: "Use Face ID to securely unlock your Tapcard account on this device."
         NSCameraUsageDescription: "Allow camera access to scan business cards."
-        NSPhotoLibraryUsageDescription: "Allow photo access to import a business card image."
+        NSPhotoLibraryUsageDescription: "Allow photo access to add a contact from a business card photo or a screenshot of an email signature."
         NSMicrophoneUsageDescription: "Tapcard listens when you tap the mic, so you can say an opportunity or appointment instead of typing."
         NSSpeechRecognitionUsageDescription: "Tapcard turns what you say into opportunities and appointments, on your iPhone."
         # Google sign-in: the SDK reads the client ID from here, and the reversed

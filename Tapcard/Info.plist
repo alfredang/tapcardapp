@@ -42,7 +42,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Tapcard listens when you tap the mic, so you can say an opportunity or appointment instead of typing.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Allow photo access to import a business card image.</string>
+	<string>Allow photo access to add a contact from a business card photo or a screenshot of an email signature.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Tapcard turns what you say into opportunities and appointments, on your iPhone.</string>
 	<key>UILaunchScreen</key>

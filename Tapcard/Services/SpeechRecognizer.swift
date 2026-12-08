@@ -90,6 +90,12 @@ final class SpeechRecognizer {
         phase = .idle
     }
 
+    /// Stops and forgets what was heard (a wrong dictation, cleared with ✕).
+    func clear() {
+        cancel()
+        transcript = ""
+    }
+
     private func handle(text: String?, isFinal: Bool, failed: Bool) {
         guard phase == .listening else { return }
         if let text, !text.isEmpty {

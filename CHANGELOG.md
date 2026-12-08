@@ -3,9 +3,24 @@
 All notable changes to Tapcard (iOS) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
-## [Unreleased]
+## [1.8.0] — 2026-12-08 · build 22
 
 ### Added
+- **Photo of an email signature**: point the camera at a signature on a computer
+  screen or on paper and press the shutter; it's read like a screenshot (no card crop)
+  and saved with a drawn business card. In the Contacts "Add from a signature or
+  screenshot" row, the Contacts camera menu, and the Cards tab ("Someone else's —
+  photo of an email signature").
+- **The sender's email from the email itself**: capture the email's header (e.g.
+  Gmail's "from: Natalie Oh <Natalie_Oh@kwsh.org.sg>") on its own or with the
+  signature, and the sender's address is added to the contact. Your own To/Cc
+  addresses are never used, and a contact already saved is updated, not duplicated.
+- **Fix a wrong dictation**: ✕ clears the opportunity (or appointment topic) so you can
+  say it again; swipe left on a contact's opportunity or appointment to delete it.
+- **Add from a screenshot** is now a row at the top of Contacts (Latest screenshot /
+  Choose from Photos / Paste), and on the Cards tab ("Someone else's — from a
+  screenshot"). A screenshot taken in the last 15 minutes is offered as soon as you open
+  Contacts ("You just took a screenshot — Add"), once Photos access is allowed.
 - **Contacts from a screenshot**: Contacts → camera menu → "From a screenshot" (or
   "Paste a screenshot") reads an email signature on-device, ignoring the message
   around it, and fills the contact. The card photo is a business card drawn from the

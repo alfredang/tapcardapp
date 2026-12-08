@@ -28,6 +28,13 @@ final class VoiceCommandParserTests: XCTestCase {
         XCTAssertEqual(due.map { Calendar.current.component(.weekday, from: $0) }, 6)  // Friday
     }
 
+    func testNotUrgentIsLow() {
+        let r = VoiceCommandParser.heuristicOpportunity(from: "send the training proposal, not urgent",
+                                                        contacts: [], knownTags: CRMTask.defaultTags)
+        XCTAssertEqual(r.priority, "LOW")
+        XCTAssertEqual(r.title, "Send the training proposal")
+    }
+
     func testAppointment() {
         let r = VoiceCommandParser.heuristicAppointment(
             from: "Meet Natalie next Tuesday at 3pm for 45 minutes about Copilot training",

@@ -217,3 +217,30 @@ struct AppointmentRow: View {
         .contentShape(Rectangle())
     }
 }
+
+/// A text field with ✕ to clear it, for a dictation that came out wrong:
+/// clear, then tap the mic and say it again.
+struct ClearableField: View {
+    let placeholder: String
+    @Binding var text: String
+    var onClear: () -> Void = {}
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            TextField(placeholder, text: $text, axis: .vertical)
+                .lineLimit(1...4)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                    onClear()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear")
+            }
+        }
+    }
+}

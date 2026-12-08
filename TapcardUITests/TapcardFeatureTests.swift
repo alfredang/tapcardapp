@@ -76,9 +76,22 @@ final class TapcardFeatureTests: XCTestCase {
         // The simulator has no camera; the flow still opens the scanner.
         XCTAssertTrue(app.staticTexts["Camera unavailable"].waitForExistence(timeout:5))
         app.buttons["Close"].tap()
+        // A signature on a screen: the same camera, in signature mode.
+        app.buttons["Scan a business card"].firstMatch.tap()
+        let signature = app.buttons["Someone else's — photo of an email signature"]
+        XCTAssertTrue(signature.waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["Someone else's — from a screenshot"].exists)
+        signature.tap()
+        XCTAssertTrue(app.staticTexts["Camera unavailable"].waitForExistence(timeout:5))
+        app.buttons["Close"].tap()
         openTab(app, "Contacts")
-        XCTAssertTrue(app.navigationBars.buttons["Scan a business card"].waitForExistence(timeout:5))
+        let capture = app.navigationBars.buttons["Capture a contact"]
+        XCTAssertTrue(capture.waitForExistence(timeout:5))
         XCTAssertTrue(app.navigationBars.buttons["Scan a QR code"].exists)
+        capture.tap()
+        XCTAssertTrue(app.buttons["Scan a business card"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["Photo of an email signature"].exists)
+        XCTAssertTrue(app.buttons["Latest screenshot"].exists)
     }
     @MainActor
     func testSettingsDesignAndSharingPreferences() {

@@ -29,6 +29,57 @@ final class SignatureReaderTests: XCTestCase {
         XCTAssertFalse(c.notes.contains("Thank you"))
     }
 
+    /// Gmail's header details: the sender's address, never yours (To) or the Cc.
+    func testEmailHeaderGivesSenderAddress() async {
+        let header = [
+            "RE: Request for Quotation - Training Management System (TPG & AIC LMS Integra",
+            "Natalie Oh",
+            "to me, tansc@tertiaryinfotech.com",
+            "Dec 7, 2026, 8:24 AM",
+            "from: Natalie Oh <Natalie_Oh@kwsh.org.sg>",
+            "to: \"Dr. Alfred Ang\" <angch@tertiaryinfotech.com>",
+            "cc: \"tansc@tertiaryinfotech.com\" <tansc@tertiaryinfotech.com>",
+            "date: Dec 7, 2026, 8:24 AM",
+            "Dear Dr Alfred,",
+        ]
+        let c = await SignatureReader.contact(fromLines: header, useAI: false,
+                                              ownEmails: ["angch@tertiaryinfotech.com"])
+        XCTAssertEqual(c.email, "natalie_oh@kwsh.org.sg")
+        XCTAssertEqual(c.name, "Natalie Oh")
+        XCTAssertEqual(c.phone, "")   // the date is not a number to call
+
+        // Header and signature in one screenshot.
+        let both = await SignatureReader.contact(fromLines: header + ocr, useAI: false,
+                                                 ownEmails: ["angch@tertiaryinfotech.com"])
+        XCTAssertEqual(both.email, "natalie_oh@kwsh.org.sg")
+        XCTAssertEqual(both.company, "KWONG WAI SHIU HOSPITAL")
+        XCTAssertEqual(both.phone, "6422 1300")
+    }
+
+    /// OCR that reads the label column first, then the values.
+    func testEmailHeaderColumns() {
+        let lines = ["from:", "to:", "cc:", "Natalie Oh <Natalie_Oh@kwsh.org.sg>",
+                     "\"Dr. Alfred Ang\" <angch@tertiaryinfotech.com>"]
+        XCTAssertEqual(ContactParser.emailSender(in: lines, excluding: ["angch@tertiaryinfotech.com"]),
+                       .init(name: "Natalie Oh", email: "natalie_oh@kwsh.org.sg"))
+        XCTAssertEqual(ContactParser.emailSender(in: ["From:", "Natalie Oh <natalie_oh@kwsh.org.sg>"])?.email,
+                       "natalie_oh@kwsh.org.sg")
+    }
+
+    /// The captured header merges into the saved contact, filling the email.
+    func testHeaderCaptureMergesIntoExistingContact() async {
+        var saved = Contact()
+        saved.id = "c1"; saved.name = "Natalie Oh"; saved.company = "KWONG WAI SHIU HOSPITAL"
+        saved.phone = "6422 1300"
+        let captured = await SignatureReader.contact(
+            fromLines: ["from: Natalie Oh <Natalie_Oh@kwsh.org.sg>"], useAI: false)
+        let draft = ContactMatcher.draft(for: captured, contacts: [saved], leads: [], countryCode: "65")
+        XCTAssertEqual(draft.contact.id, "c1")
+        XCTAssertEqual(draft.contact.email, "natalie_oh@kwsh.org.sg")
+        XCTAssertEqual(draft.contact.company, "KWONG WAI SHIU HOSPITAL")
+        XCTAssertEqual(draft.contact.phone, "6422 1300")
+    }
+
     func testLabelledPhones() {
         let found = ContactParser.phones(in: "Tel: 6123 4567 | Mobile: 9123 4567 | Fax: 6123 4568")
         XCTAssertEqual(found.map(\.kind), [.office, .mobile, .fax])

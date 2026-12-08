@@ -19,6 +19,12 @@ import UIKit
 /// Public face of the scanner — same API as the old VisionKit wrapper, so the
 /// scan flow presents it unchanged.
 struct CardScannerView: View {
+    /// `.card` finds the card and shoots by itself; `.signature` is a plain
+    /// camera for an email signature on a screen or a printout: you press
+    /// the shutter and the whole frame is read (no card crop).
+    enum Mode { case card, signature }
+
+    var mode: Mode = .card
     var onScan: @MainActor (UIImage) -> Void
     var onCancel: @MainActor () -> Void
 
@@ -45,7 +51,7 @@ struct CardScannerView: View {
                 scanOverlay
             }
         }
-        .task { await model.start() }
+        .task { await model.start(autoCapture: mode == .card) }
         .onDisappear { model.stop() }
         // Dark for the camera only. Not `preferredColorScheme`: that sticks to
         // the whole cover, so the contact form after the scan came up dark.
@@ -69,14 +75,15 @@ struct CardScannerView: View {
             if model.quad == nil {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
-                    .aspectRatio(1.6, contentMode: .fit)
-                    .padding(.horizontal, 32)
+                    .aspectRatio(mode == .signature ? 1.3 : 1.6, contentMode: .fit)
+                    .padding(.horizontal, mode == .signature ? 16 : 32)
             }
 
             Spacer()
 
             VStack(spacing: 18) {
-                Text(model.isSteady ? "Hold still…" : "Line up the business card")
+                Text(mode == .signature ? "Fill the frame with the signature, then tap"
+                     : model.isSteady ? "Hold still…" : "Line up the business card")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
@@ -184,7 +191,8 @@ final class CardScannerModel {
     var quad: [CGPoint]?
     var bufferSize: CGSize = .zero
 
-    func start() async {
+    func start(autoCapture: Bool = true) async {
+        controller.autoCapture = autoCapture
         let granted = await AVCaptureDevice.requestAccess(for: .video)
         guard granted else {
             unavailable = true
@@ -239,6 +247,9 @@ final class CardCaptureController: NSObject, @unchecked Sendable {
     /// plus the analysed buffer's pixel size — nil quad when nothing detected.
     var onQuadChange: (@Sendable ([CGPoint]?, CGSize) -> Void)?
     var onCapture: (@Sendable (UIImage) -> Void)?
+    /// Off for a signature: no edge detection or auto-shutter, and the photo
+    /// is kept whole. Set before `start()`.
+    var autoCapture = true
 
     private let sessionQueue = DispatchQueue(label: "cardscanner.session")
     private let videoQueue = DispatchQueue(label: "cardscanner.video")
@@ -333,7 +344,7 @@ extension CardCaptureController: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput,
                        didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard !isCapturing else { return }
+        guard autoCapture, !isCapturing else { return }
 
         // ~30 fps in; analysing every 2nd frame is plenty.
         frameCounter += 1
@@ -409,7 +420,7 @@ extension CardCaptureController: AVCapturePhotoCaptureDelegate {
         let upright = UIGraphicsImageRenderer(size: image.size).image { _ in
             image.draw(in: CGRect(origin: .zero, size: image.size))
         }
-        guard let cgImage = upright.cgImage else { return image }
+        guard autoCapture, let cgImage = upright.cgImage else { return upright }
 
         let request = VNDetectDocumentSegmentationRequest()
         try? VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])

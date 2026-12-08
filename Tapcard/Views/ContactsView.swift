@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 
 /// Contacts hub — mirrors the Android screen: a Leads inbox (captured from
 /// your public cards; save-as-contact or dismiss) and your saved Contacts
@@ -20,15 +19,11 @@ struct ContactsView: View {
     @State private var showTagManager = false
     @State private var showQRScanner = false
     @State private var showCardScanner = false
-    @State private var showScreenshotPicker = false
-    @State private var screenshotItem: PhotosPickerItem?
-    /// A screenshot (e.g. of an email signature) to read into a contact.
-    @State private var screenshot: Screenshot?
-
-    struct Screenshot: Identifiable {
-        let id = UUID()
-        let image: UIImage
-    }
+    /// Read a screenshot (e.g. an email signature) into a new contact.
+    @State private var screenshotRequest: ScreenshotRequest?
+    /// A screenshot taken in the last few minutes, offered at the top.
+    @State private var freshScreenshotID: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     /// What the edit form opens with: a contact, and the record it matched
     /// when a QR capture is someone already saved.
@@ -68,13 +63,17 @@ struct ContactsView: View {
                         Button { showCardScanner = true } label: {
                             Label("Scan a business card", systemImage: "camera.viewfinder")
                         }
-                        Button { showScreenshotPicker = true } label: {
-                            Label("From a screenshot", systemImage: "photo.on.rectangle")
+                        Button { screenshotRequest = .camera } label: {
+                            Label("Photo of an email signature", systemImage: "camera")
+                        }
+                        Button { screenshotRequest = .latest } label: {
+                            Label("Latest screenshot", systemImage: "clock.arrow.circlepath")
+                        }
+                        Button { screenshotRequest = .choose } label: {
+                            Label("Screenshot from Photos", systemImage: "photo.on.rectangle")
                         }
                         if UIPasteboard.general.hasImages {
-                            Button {
-                                if let image = UIPasteboard.general.image { screenshot = Screenshot(image: image) }
-                            } label: {
+                            Button { screenshotRequest = .paste } label: {
                                 Label("Paste a screenshot", systemImage: "doc.on.clipboard")
                             }
                         }
@@ -122,27 +121,15 @@ struct ContactsView: View {
                     Task { await reload() }
                 }
             }
-            .photosPicker(isPresented: $showScreenshotPicker, selection: $screenshotItem, matching: .images)
-            .onChange(of: screenshotItem) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        screenshot = Screenshot(image: image)
-                    } else {
-                        errorMessage = "Couldn't open that image."
-                    }
-                    screenshotItem = nil
-                }
+            .screenshotContactCapture($screenshotRequest) { saved in
+                upsert(saved)
+                photoVersion += 1
+                section = .contacts
+                freshScreenshotID = nil
+                Task { await reload() }
             }
-            .fullScreenCover(item: $screenshot) { shot in
-                ContactScanFlowView(source: .screenshot(shot.image)) { saved in
-                    upsert(saved)
-                    photoVersion += 1
-                    section = .contacts
-                    Task { await reload() }
-                }
-            }
+            .onAppear { checkFreshScreenshot() }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { checkFreshScreenshot() } }
             // Every visit, not just the first: a card scanned from the Cards
             // tab lands here too.
             .onAppear { Task { await reload() } }
@@ -198,16 +185,42 @@ struct ContactsView: View {
         return contacts.filter { $0.hasTag(filterTag) }
     }
 
+    private func checkFreshScreenshot() {
+        freshScreenshotID = ScreenshotLibrary.fresh()?.localIdentifier
+    }
+
+    private var screenshotSection: some View {
+        SwiftUI.Section {
+            ScreenshotEntryRow(freshScreenshot: freshScreenshotID != nil) { request in
+                screenshotRequest = request
+            } onDismissFresh: {
+                if let id = freshScreenshotID { ScreenshotLibrary.markHandled(id) }
+                freshScreenshotID = nil
+            }
+        }
+    }
+
     @ViewBuilder
     private var contactsList: some View {
         if contacts.isEmpty {
-            emptyState("person.crop.circle.badge.plus", "No contacts yet",
-                       "Scan someone's business card or QR code, read a screenshot of their email signature, or add a contact by hand.")
+            List {
+                screenshotSection
+                SwiftUI.Section {
+                    emptyState("person.crop.circle.badge.plus", "No contacts yet",
+                               "Scan someone's business card or QR code, add one from a screenshot of their email signature, or add a contact by hand.")
+                        .frame(minHeight: 260)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
         } else if filteredContacts.isEmpty, let filterTag {
             emptyState("tag", "No contacts in \(filterTag)",
                        "Open a contact and tap \(filterTag) under Categories to add it here.")
         } else {
             List {
+                screenshotSection
                 ForEach(filteredContacts) { contact in
                     Button { editing = Draft(contact: contact) } label: {
                         HStack(spacing: 12) {
@@ -422,6 +435,7 @@ struct ContactEditSheet: View {
     }
     @State private var isSaving = false
     @State private var saveError: String?
+    @State private var deleteError: String?
     @State private var storedImage: UIImage?
     @State private var keptSeparate = false
     @State private var addingTag = false
@@ -602,6 +616,18 @@ struct ContactEditSheet: View {
                 get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(saveError ?? "") }
+            .alert("Couldn't delete", isPresented: Binding(
+                get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(deleteError ?? "") }
+        }
+    }
+
+    /// Swipe left on an opportunity or appointment: deleted from the account.
+    private func deletePlanned(_ work: @escaping (String) async throws -> Void) {
+        Task {
+            guard let token = account.token else { return }
+            do { try await work(token) } catch { deleteError = error.localizedDescription }
         }
     }
 
@@ -619,6 +645,11 @@ struct ContactEditSheet: View {
                 .onTapGesture {
                     opportunityEditor = OpportunityEditor(task: task, listen: false, fixedContact: true)
                 }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        deletePlanned { try await planner.delete(task, token: $0) }
+                    } label: { Label("Delete", systemImage: "trash") }
+                }
             }
             Button {
                 planner.remember(contact)
@@ -632,7 +663,7 @@ struct ContactEditSheet: View {
         } header: {
             Text("Opportunities")
         } footer: {
-            Text("Tap and speak, e.g. “Explore Copilot training and projects, high priority”. Also in Planner.")
+            Text("Tap and speak, e.g. “Explore Copilot training and projects, high priority”. Swipe left to delete. Also in Planner.")
         }
     }
 
@@ -643,6 +674,11 @@ struct ContactEditSheet: View {
                 AppointmentRow(appointment: appt, contactName: contact.displayName)
                     .onTapGesture {
                         appointmentEditor = AppointmentEditor(appointment: appt, listen: false, fixedContact: true)
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            deletePlanned { try await planner.delete(appt, token: $0) }
+                        } label: { Label("Delete", systemImage: "trash") }
                     }
             }
             Button {

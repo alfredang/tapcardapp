@@ -100,11 +100,16 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   `AccountStore.saveContact` and `ContactEditSheet` fill an empty WhatsApp from the mobile
   (never the office line). Your own card is filled and saved once
   (`fillWhatsAppIfMissing`, flag `tapcard.whatsappFilled.<id>`), so clearing it sticks.
-- **Screenshot capture** (Unreleased): `SignatureReader` = OCR → `ContactParser.signatureLines`
+- **Screenshot capture** (1.8.0): `SignatureReader` = OCR → `ContactParser.signatureLines`
   (drops message text, greetings, To/Cc, socials) → `parse(signature: true)` → AI pass. Phones
   are label-driven (`ContactParser.phones`: M/HP → mobile, DID → office line, Main → Office
   note, Fax dropped). The card photo is `ContactBanner` (drawn, 1575×900); it never replaces
   an existing real card photo.
+  `CardScannerView(mode: .signature)` is the camera for a signature on a screen (manual
+  shutter, whole frame, `ContactScanFlowView.Source.signatureCamera`). An email header in
+  view gives the email: `ContactParser.emailSender` (from: line, else first "Name <addr>"
+  line; To/Cc and `ownEmails` never), and `signatureLines` drops header lines and keeps a
+  repeated line once, at its last place.
 - **Opportunities = backend Tasks** (`CRMTask` + `priority`, `tags`); appointments carry
   `contactId`. Both live in `PlannerStore` (environment), shared by Planner and the contact
   form. Voice: `SpeechRecognizer` (on-device, stops on a pause; tap/recognition callbacks

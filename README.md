@@ -48,14 +48,20 @@ your account.
 
 The Cards tab's camera button asks **whose card it is**. Someone else's card is read the same
 way (on-device OCR + Apple Intelligence) and opens a pre-filled contact to check and save —
-synced with the web CRM. The Contacts tab also has its own **Scan a business card** button
-beside the QR scan.
+synced with the web CRM. The Contacts tab's camera menu (beside the QR scan) has **Scan a
+business card**, **Photo of an email signature**, **Latest screenshot**, **Screenshot from
+Photos** and **Paste a screenshot**; the same choices are in the **Add from a signature or
+screenshot** row at the top of Contacts, which also offers a screenshot you just took.
 
-- **From a screenshot** — Contacts → camera menu → **From a screenshot** (or **Paste a
-  screenshot**) reads an email signature on-device. The message around it, greetings,
+- **Photo of an email signature** — point the camera at a signature on a computer screen or on
+  paper and press the shutter; the whole frame is read like a screenshot (no card crop).
+- **From a screenshot** — reads an email signature on-device. The message around it, greetings,
   social-network labels and slogans are ignored; "Main … | DID …" becomes the person's direct
   line plus the office line. With no paper card, the contact's card photo is a business card
   drawn from the details, updating live as you edit.
+- **The sender's email from the email header** — capture the header (Gmail's *from: Natalie Oh
+  &lt;Natalie_Oh@kwsh.org.sg&gt;*) alone or with the signature and the sender's address goes on
+  the contact. Your own To/Cc addresses are never used; a contact already saved is updated.
 - **Card photo on the contact** — the scanned card is stored with your Tapcard account
   (`/api/mobile/contacts/{id}/card-image`) and cached on the phone, so it shows on a new
   iPhone, on Android and on the website.
@@ -67,6 +73,7 @@ beside the QR scan.
   Email buttons. WhatsApp defaults to the mobile number, never a landline.
 - **Opportunities and Appointments per contact** — tap **Say an opportunity** or **Set an
   appointment** on a contact and speak; both are listed with the contact and in Planner.
+  Swipe one left to delete it.
 
 ### Planner: Opportunities & Appointments, by voice
 
@@ -77,7 +84,7 @@ beside the QR scan.
   *"Explore Copilot training and projects with Natalie Oh, high priority"* or *"Meet Natalie
   next Tuesday at 3pm for an hour about Copilot training"*: on-device speech recognition and
   Apple Intelligence fill in the contact (from your Contacts), priority, tags, date, duration
-  and topic. Everything else is a tap.
+  and topic. Everything else is a tap; ✕ clears a wrong dictation so you can say it again.
 - **Siri** — *"Add an opportunity in Tapcard"* or *"Set an appointment in Tapcard"* opens
   Planner listening.
 
@@ -189,7 +196,9 @@ xcodebuild -project Tapcard.xcodeproj -scheme Tapcard \
 
 ## Privacy
 
-- Scanning, OCR and parsing run **on-device** with Vision — no third-party SDKs.
+- Scanning, OCR and parsing run **on-device** with Vision — no third-party SDKs. Signature
+  photos and screenshots are read on the phone; only the contact you save (with its drawn
+  card) is sent to your account.
 - Voice: the microphone is used only while the mic button is on. Speech is recognised
   on-device where the iPhone supports it (otherwise by Apple's speech service), and the
   sentence is read by the on-device Apple Intelligence model; only the resulting opportunity

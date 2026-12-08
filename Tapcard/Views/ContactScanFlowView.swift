@@ -16,6 +16,8 @@ struct ContactScanFlowView: View {
     enum Source {
         case camera
         case screenshot(UIImage)
+        /// A photo of an email signature (on a screen or paper), read like a screenshot.
+        case signatureCamera
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -46,6 +48,13 @@ struct ContactScanFlowView: View {
         case .scanning:
             if case .screenshot(let image) = source {
                 readingView.task { await readScreenshot(image) }
+            } else if case .signatureCamera = source {
+                CardScannerView(
+                    mode: .signature,
+                    onScan: { image in Task { await readScreenshot(image) } },
+                    onCancel: { dismiss() }
+                )
+                .ignoresSafeArea()
             } else {
                 CardScannerView(
                     onScan: { image in Task { await read(image) } },
@@ -73,15 +82,19 @@ struct ContactScanFlowView: View {
     private var readingView: some View {
         VStack(spacing: 18) {
             ProgressView().controlSize(.large)
-            Text(isScreenshot ? "Reading the screenshot…" : "Reading the card…")
+            Text(readingLabel)
                 .font(.headline).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
     }
 
-    private var isScreenshot: Bool {
-        if case .screenshot = source { true } else { false }
+    private var readingLabel: String {
+        switch source {
+        case .camera: "Reading the card…"
+        case .screenshot: "Reading the screenshot…"
+        case .signatureCamera: "Reading the signature…"
+        }
     }
 
     private func read(_ image: UIImage) async {
@@ -113,7 +126,7 @@ struct ContactScanFlowView: View {
 
         // Unreadable: the form still opens, empty, to fill in.
         var scanned = Contact()
-        if let cgImage = screenshot.cgImage, let contact = try? await SignatureReader.read(cgImage) {
+        if let cgImage = screenshot.cgImage, let contact = try? await SignatureReader.read(cgImage, ownEmails: ownEmails) {
             scanned = contact
         }
         let draft = ContactMatcher.draft(for: scanned,
@@ -122,6 +135,12 @@ struct ContactScanFlowView: View {
                                          countryCode: account.preferences.countryCode)
         stage = .review(Review(contact: draft.contact, image: screenshot, merge: draft.merge,
                                fromScreenshot: true))
+    }
+
+    /// Your addresses (account and cards): in an email header they're the To/Cc.
+    private var ownEmails: Set<String> {
+        Set(([account.email ?? ""] + account.cards.compactMap { $0.details?.email })
+            .map { $0.lowercased().trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
     }
 
     /// The photo saved with the contact: the scanned card, or for a

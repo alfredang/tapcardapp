@@ -219,15 +219,30 @@ enum ContactParser {
     /// labels, and repeats inside a line ("Senior Executive, Community
     /// Training Institute | Community Training Institute").
     static func signatureLines(_ lines: [String]) -> [String] {
+        // A line said twice (the sender's name in the header and in the
+        // signature) is kept once, where it last appears: in the signature.
+        let kept = keptLines(lines)
+        var seen = Set<String>()
+        return kept.reversed().filter { seen.insert($0.lowercased()).inserted }.reversed()
+    }
+
+    private static func keptLines(_ lines: [String]) -> [String] {
         lines.compactMap { raw -> String? in
             let line = dedupeSegments(raw.trimmingCharacters(in: .whitespacesAndNewlines))
             let lower = line.lowercased()
             let words = line.split(whereSeparator: \.isWhitespace)
             let hasDigits = line.contains(where: \.isNumber)
             if line.isEmpty { return nil }
-            if lower.range(of: #"^(to|cc|bcc|subject|sent|date|reply-to)\s*:"#, options: .regularExpression) != nil {
+            if lower.range(of: #"^(from|to|cc|bcc|subject|sent|date|reply-to|mailed-by|signed-by|security)\s*:"#,
+                           options: .regularExpression) != nil {
                 return nil
             }
+            // The email header: "to me, someone@…", "Natalie Oh <natalie@…>" (the
+            // sender is read from it by `emailSender`), and the sent time.
+            if lower.range(of: #"^to me\b"#, options: .regularExpression) != nil { return nil }
+            if isHeaderAddress(line) { return nil }
+            if !lower.contains("@"),
+               lower.range(of: #"\b\d{1,2}:\d{2}\s?(am|pm)\b"#, options: .regularExpression) != nil { return nil }
             if lower.range(of: #"^(dear|hi|hello|hey|good (morning|afternoon|evening))\b"#,
                            options: .regularExpression) != nil { return nil }
             if words.count <= 4, lower.range(of: #"^(thanks|thank you|many thanks|regards|best|best regards|kind regards|warm regards|warmest regards|sincerely|yours sincerely|yours faithfully|yours truly|cheers|rgds|br)\b"#,
@@ -246,6 +261,65 @@ enum ContactParser {
             if !tokens.isEmpty, !hasDigits, !line.contains("."), tokens.allSatisfy(social.contains) { return nil }
             return line
         }
+    }
+
+    // MARK: - Email headers
+
+    struct EmailSender: Equatable {
+        var name: String
+        var email: String
+    }
+
+    /// The sender in an email header on screen: "from: Natalie Oh
+    /// <natalie_oh@kwsh.org.sg>" (Gmail's details, Outlook's "From:"), a
+    /// "from:" label with the address on the next line, or else the first
+    /// "Name <address>" line. To/Cc addresses and `own` (yours) never count.
+    static func emailSender(in lines: [String], excluding own: Set<String> = []) -> EmailSender? {
+        let own = Set(own.map { $0.lowercased() })
+        var fromNext = false
+        var fallback: EmailSender?
+        for raw in lines {
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = line.lowercased()
+            let label = lower.range(of: #"^[a-z-]+\s*:"#, options: .regularExpression)
+                .map { String(lower[$0]).filter(\.isLetter) }
+            let email = firstMatch(emailRegex, in: line)?.lowercased()
+            let candidate = email.flatMap { own.contains($0) ? nil : EmailSender(name: senderName(line), email: $0) }
+            if lower.range(of: #"^to me\b"#, options: .regularExpression) != nil {
+                fromNext = false
+                continue
+            }
+            if let label, ["from", "to", "cc", "bcc", "date", "sent", "subject", "replyto",
+                           "mailedby", "signedby", "security"].contains(label) {
+                if label == "from" {
+                    if let candidate { return candidate }
+                    fromNext = email == nil
+                } else {
+                    fromNext = false
+                }
+                continue
+            }
+            if fromNext, let candidate { return candidate }
+            fromNext = false
+            if fallback == nil, isHeaderAddress(line), let candidate { fallback = candidate }
+        }
+        return fallback
+    }
+
+    /// "Natalie Oh <natalie@…>", "\"Dr. Alfred Ang\" <angch@…>".
+    private static func isHeaderAddress(_ line: String) -> Bool {
+        line.range(of: #"^[^<>@]{0,80}<[^<>\s]+@[^<>\s]+>$"#, options: .regularExpression) != nil
+    }
+
+    /// The display name before the address, without label, quotes or brackets.
+    private static func senderName(_ line: String) -> String {
+        var text = line
+        if let r = text.range(of: emailRegex, options: [.regularExpression, .caseInsensitive]) {
+            text = String(text[..<r.lowerBound])
+        }
+        if let r = text.range(of: #"^[A-Za-z-]+\s*:"#, options: .regularExpression) { text.removeSubrange(r) }
+        let name = text.trimmingCharacters(in: CharacterSet(charactersIn: " \t<>\"'“”,;:()"))
+        return name.contains("@") ? "" : name
     }
 
     /// "A, B | B" → "A, B": drops a "|"-separated part already said by another.

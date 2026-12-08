@@ -57,13 +57,14 @@ enum VoiceCommandParser {
                                            options: [.regularExpression, .caseInsensitive])
 
         let lower = text.lowercased()
-        if lower.range(of: #"\b(urgent|urgently|high priority|top priority|important|asap)\b"#, options: .regularExpression) != nil {
-            result.priority = "HIGH"
-        } else if lower.range(of: #"\b(low priority|not urgent|someday|whenever)\b"#, options: .regularExpression) != nil {
+        // Low first: "not urgent" also contains "urgent".
+        if lower.range(of: #"\b(low priority|not urgent|not important|someday|whenever)\b"#, options: .regularExpression) != nil {
             result.priority = "LOW"
+        } else if lower.range(of: #"\b(urgent|urgently|high priority|top priority|important|asap)\b"#, options: .regularExpression) != nil {
+            result.priority = "HIGH"
         }
         title = title.replacingOccurrences(
-            of: #"[,.]?\s*\b(it'?s\s+)?(urgent|high priority|top priority|low priority|medium priority|not urgent|asap)\b[,.]?"#,
+            of: #"[,.]?\s*\b(it'?s\s+)?(not urgent|not important|urgent|high priority|top priority|low priority|medium priority|asap)\b[,.]?"#,
             with: "", options: [.regularExpression, .caseInsensitive])
 
         if let found = ContactResolver.find(in: text, contacts: contacts) {

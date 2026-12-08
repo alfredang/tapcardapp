@@ -278,8 +278,7 @@ struct OpportunityEditSheet: View {
                                    understanding: understanding)
                 }
                 Section("Opportunity") {
-                    TextField("What's the opportunity?", text: $task.title, axis: .vertical)
-                        .lineLimit(1...4)
+                    ClearableField(placeholder: "What's the opportunity?", text: $task.title) { speech.clear() }
                 }
                 Section {
                     contactRow
@@ -506,9 +505,8 @@ struct AppointmentEditSheet: View {
                     .padding(.vertical, 2)
                 }
                 Section("About") {
-                    TextField("What's it about? (optional)", text: Binding(
-                        get: { appointment.notes ?? "" }, set: { appointment.notes = $0 }), axis: .vertical)
-                        .lineLimit(1...4)
+                    ClearableField(placeholder: "What's it about? (optional)", text: Binding(
+                        get: { appointment.notes ?? "" }, set: { appointment.notes = $0 })) { speech.clear() }
                     Picker("Status", selection: $appointment.status) {
                         ForEach(Self.statuses, id: \.self) { Text(Appointment.statusLabel($0)).tag($0) }
                     }

@@ -13,6 +13,8 @@ struct HomeView: View {
     /// The scan in progress — one cover for both, since SwiftUI presents
     /// only one of several covers on the same view.
     @State private var scanning: ScanKind?
+    /// Someone else's details from a screenshot (an email signature).
+    @State private var screenshotRequest: ScreenshotRequest?
     /// The camera button asks whose card it is: yours, or someone else's
     /// for Contacts.
     @State private var askWhoseCard = false
@@ -119,9 +121,12 @@ struct HomeView: View {
             .confirmationDialog("Whose business card is this?", isPresented: $askWhoseCard,
                                 titleVisibility: .visible) {
                 Button("Someone else's — save to Contacts") { scanning = .contact }
+                Button("Someone else's — photo of an email signature") { screenshotRequest = .camera }
+                Button("Someone else's — from a screenshot") { screenshotRequest = .best }
                 Button("Mine — create a digital card") { scanning = .own }
                 Button("Cancel", role: .cancel) {}
             }
+            .screenshotContactCapture($screenshotRequest) { savedContactName = $0.displayName }
             .fullScreenCover(item: $scanning) { kind in
                 switch kind {
                 case .own: ScanFlowView()
