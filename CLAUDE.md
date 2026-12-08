@@ -110,6 +110,11 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   view gives the email: `ContactParser.emailSender` (from: line, else first "Name <addr>"
   line; To/Cc and `ownEmails` never), and `signatureLines` drops header lines and keeps a
   repeated line once, at its last place.
+  "Update from a photo or screenshot" on the contact form (`PictureCapture` → `SignatureReader`
+  → `Contact.merged`, name kept) fills the open form; saved only with Save. A number needs 7+
+  digits and must be in the OCR text, and `Contact.partial` stops a short/tail misread
+  ("21300") replacing a saved phone. The Contacts list shows only the fresh-screenshot banner;
+  every capture choice is in the toolbar camera menu.
 - **Opportunities = backend Tasks** (`CRMTask` + `priority`, `tags`); appointments carry
   `contactId`. Both live in `PlannerStore` (environment), shared by Planner and the contact
   form. Voice: `SpeechRecognizer` (on-device, stops on a pause; tap/recognition callbacks

@@ -122,6 +122,7 @@ extension Contact {
             let new = captured[keyPath: path].trimmed
             let old = self[keyPath: path].trimmed
             guard !new.isEmpty else { continue }
+            if kind == .phone, Self.partial(new, of: old) { continue }
             if Self.same(old, new, kind, countryCode) {
                 // Same number, but the card spells it out in full ("+84 …").
                 if kind == .phone, new.hasPrefix("+"), !old.hasPrefix("+") { result[keyPath: path] = new }
@@ -152,6 +153,15 @@ extension Contact {
     }
 
     private enum Kind { case name, text, email, phone, url }
+
+    /// "21300" for "6422 1300": too short to be a number, or the tail of the
+    /// one already saved (a misread). The saved number stays.
+    static func partial(_ new: String, of old: String) -> Bool {
+        let n = new.filter { $0.isASCII && $0.isNumber }
+        let o = old.filter { $0.isASCII && $0.isNumber }
+        if n.count < 7 { return true }
+        return !o.isEmpty && n.count < o.count && o.hasSuffix(n)
+    }
 
     private static func same(_ a: String, _ b: String, _ kind: Kind, _ countryCode: String) -> Bool {
         switch kind {

@@ -35,6 +35,16 @@ enum SignatureReader {
                 card.officePhone = labelled.office
             }
         }
+        // The model can make up or shorten a number ("21300"): keep only numbers
+        // with 7+ digits that are really in the picture.
+        let seen = rawLines.joined().filter { $0.isASCII && $0.isNumber }
+        func real(_ number: String) -> String {
+            let d = number.filter { $0.isASCII && $0.isNumber }
+            return d.count >= 7 && seen.contains(d) ? number : ""
+        }
+        card.mobile = real(card.mobile)
+        card.officePhone = real(card.officePhone)
+        card.whatsapp = real(card.whatsapp)
         if own.contains(card.email.lowercased()) { card.email = "" }
         if let sender {
             card.email = sender.email

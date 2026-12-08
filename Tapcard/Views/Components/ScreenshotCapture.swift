@@ -67,6 +67,93 @@ enum ScreenshotRequest: Equatable {
     case camera
 }
 
+/// Where a request's picture comes from.
+@MainActor
+enum PictureSource {
+    enum Outcome {
+        case image(UIImage)
+        case picker
+        case camera
+        case message(String)
+    }
+
+    static func fetch(_ request: ScreenshotRequest) async -> Outcome {
+        switch request {
+        case .camera: return .camera
+        case .choose: return .picker
+        case .paste:
+            if let image = UIPasteboard.general.image { return .image(image) }
+            return .message("There's no image on the clipboard.")
+        case .best:
+            if let asset = ScreenshotLibrary.fresh() { return await open(asset) }
+            return .picker
+        case .latest:
+            var allowed = ScreenshotLibrary.hasAccess
+            if !allowed { allowed = await ScreenshotLibrary.requestAccess() }
+            // No Photos access: the picker needs none.
+            guard allowed else { return .picker }
+            if let asset = ScreenshotLibrary.latest() { return await open(asset) }
+            return .message("No screenshots in Photos yet. Take one (side button + volume up), then try again.")
+        }
+    }
+
+    private static func open(_ asset: PHAsset) async -> Outcome {
+        ScreenshotLibrary.markHandled(asset.localIdentifier)
+        if let image = await ScreenshotLibrary.image(of: asset) { return .image(image) }
+        return .message("Couldn't open the screenshot.")
+    }
+}
+
+/// Gets a picture the way it was asked for (camera, latest screenshot,
+/// Photos, clipboard) and hands it over; used to update an open contact.
+struct PictureCapture: ViewModifier {
+    @Binding var request: ScreenshotRequest?
+    let onImage: (UIImage) -> Void
+
+    @State private var showPicker = false
+    @State private var item: PhotosPickerItem?
+    @State private var showCamera = false
+    @State private var message: String?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: request) { _, new in
+                guard let new else { return }
+                request = nil
+                Task {
+                    switch await PictureSource.fetch(new) {
+                    case .image(let image): onImage(image)
+                    case .picker: showPicker = true
+                    case .camera: showCamera = true
+                    case .message(let text): message = text
+                    }
+                }
+            }
+            .photosPicker(isPresented: $showPicker, selection: $item, matching: .images)
+            .onChange(of: item) { _, picked in
+                guard let picked else { return }
+                Task {
+                    if let data = try? await picked.loadTransferable(type: Data.self),
+                       let image = UIImage(data: data) {
+                        onImage(image)
+                    } else {
+                        message = "Couldn't open that image."
+                    }
+                    item = nil
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CardScannerView(mode: .signature,
+                                onScan: { image in showCamera = false; onImage(image) },
+                                onCancel: { showCamera = false })
+                    .ignoresSafeArea()
+            }
+            .alert("Picture", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(message ?? "") }
+    }
+}
+
 /// Gets a screenshot the way it was asked for and opens the contact flow
 /// on it (read the signature, draw the card, review, save).
 struct ScreenshotContactCapture: ViewModifier {
@@ -114,39 +201,23 @@ struct ScreenshotContactCapture: ViewModifier {
     }
 
     private func handle(_ request: ScreenshotRequest) async {
-        switch request {
-        case .camera:
-            shot = Shot(source: .signatureCamera)
-        case .choose:
-            showPicker = true
-        case .paste:
-            if let image = UIPasteboard.general.image { shot = Shot(image: image) }
-            else { message = "There's no image on the clipboard." }
-        case .best:
-            if let asset = ScreenshotLibrary.fresh() { await open(asset) } else { showPicker = true }
-        case .latest:
-            var allowed = ScreenshotLibrary.hasAccess
-            if !allowed { allowed = await ScreenshotLibrary.requestAccess() }
-            guard allowed else {
-                // No Photos access: the picker needs none.
-                showPicker = true
-                return
-            }
-            if let asset = ScreenshotLibrary.latest() { await open(asset) }
-            else {
-                message = "No screenshots in Photos yet. Take one of the email signature (side button + volume up), then try again."
-            }
+        switch await PictureSource.fetch(request) {
+        case .image(let image): shot = Shot(image: image)
+        case .picker: showPicker = true
+        // The camera opens inside the contact flow (one cover, not two).
+        case .camera: shot = Shot(source: .signatureCamera)
+        case .message(let text): message = text
         }
-    }
-
-    private func open(_ asset: PHAsset) async {
-        ScreenshotLibrary.markHandled(asset.localIdentifier)
-        if let image = await ScreenshotLibrary.image(of: asset) { shot = Shot(image: image) }
-        else { message = "Couldn't open the screenshot." }
     }
 }
 
 extension View {
+    /// Set `request` to get a picture (camera, screenshot, Photos, clipboard).
+    func pictureCapture(_ request: Binding<ScreenshotRequest?>,
+                        onImage: @escaping (UIImage) -> Void) -> some View {
+        modifier(PictureCapture(request: request, onImage: onImage))
+    }
+
     /// Set `request` to read a screenshot into a new contact.
     func screenshotContactCapture(_ request: Binding<ScreenshotRequest?>,
                                   onSaved: @escaping (Contact) -> Void) -> some View {

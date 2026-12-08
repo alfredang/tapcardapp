@@ -50,8 +50,11 @@ The Cards tab's camera button asks **whose card it is**. Someone else's card is 
 way (on-device OCR + Apple Intelligence) and opens a pre-filled contact to check and save —
 synced with the web CRM. The Contacts tab's camera menu (beside the QR scan) has **Scan a
 business card**, **Photo of an email signature**, **Latest screenshot**, **Screenshot from
-Photos** and **Paste a screenshot**; the same choices are in the **Add from a signature or
-screenshot** row at the top of Contacts, which also offers a screenshot you just took.
+Photos** and **Paste a screenshot**. A screenshot taken in the last few minutes is offered at
+the top of the list ("You just took a screenshot — Add").
+- **Update a contact from a photo or screenshot** — on a contact, take a photo or pick a
+  screenshot and what's new (an email from an email header, a new phone…) is filled in for
+  you to check and Save; a short or partial number never replaces a saved one.
 
 - **Photo of an email signature** — point the camera at a signature on a computer screen or on
   paper and press the shutter; the whole frame is read like a screenshot (no card crop).

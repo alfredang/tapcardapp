@@ -49,6 +49,8 @@ final class TapcardFeatureTests: XCTestCase {
         openTab(app, "Contacts")
         app.navigationBars.buttons["Add"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["New contact"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["updateFromPicture"].waitForExistence(timeout: 5),
+                      "Update from a photo or screenshot is on the contact form")
         capture(app, name: "Appearance contact form dark")
         app.buttons["Cancel"].tap()
         openTab(app, "Planner")

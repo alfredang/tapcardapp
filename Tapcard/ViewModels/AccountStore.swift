@@ -698,3 +698,12 @@ extension AccountStore {
         return result
     }
 }
+
+extension AccountStore {
+    /// Your addresses (account and cards): in an email header they're the To/Cc,
+    /// never the contact's.
+    var ownEmails: Set<String> {
+        Set(([email ?? ""] + cards.compactMap { $0.details?.email })
+            .map { $0.lowercased().trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+    }
+}

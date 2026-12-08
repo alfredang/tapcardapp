@@ -126,7 +126,7 @@ struct ContactScanFlowView: View {
 
         // Unreadable: the form still opens, empty, to fill in.
         var scanned = Contact()
-        if let cgImage = screenshot.cgImage, let contact = try? await SignatureReader.read(cgImage, ownEmails: ownEmails) {
+        if let cgImage = screenshot.cgImage, let contact = try? await SignatureReader.read(cgImage, ownEmails: account.ownEmails) {
             scanned = contact
         }
         let draft = ContactMatcher.draft(for: scanned,
@@ -137,11 +137,6 @@ struct ContactScanFlowView: View {
                                fromScreenshot: true))
     }
 
-    /// Your addresses (account and cards): in an email header they're the To/Cc.
-    private var ownEmails: Set<String> {
-        Set(([account.email ?? ""] + account.cards.compactMap { $0.details?.email })
-            .map { $0.lowercased().trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
-    }
 
     /// The photo saved with the contact: the scanned card, or for a
     /// screenshot the card drawn from the details as saved (nil when the

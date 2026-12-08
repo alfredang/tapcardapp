@@ -189,13 +189,18 @@ struct ContactsView: View {
         freshScreenshotID = ScreenshotLibrary.fresh()?.localIdentifier
     }
 
+    /// Only for a screenshot taken a moment ago ("You just took a screenshot — Add").
+    /// The signature and screenshot choices otherwise live in the camera menu.
+    @ViewBuilder
     private var screenshotSection: some View {
-        SwiftUI.Section {
-            ScreenshotEntryRow(freshScreenshot: freshScreenshotID != nil) { request in
-                screenshotRequest = request
-            } onDismissFresh: {
-                if let id = freshScreenshotID { ScreenshotLibrary.markHandled(id) }
-                freshScreenshotID = nil
+        if freshScreenshotID != nil {
+            SwiftUI.Section {
+                ScreenshotEntryRow(freshScreenshot: true) { request in
+                    screenshotRequest = request
+                } onDismissFresh: {
+                    if let id = freshScreenshotID { ScreenshotLibrary.markHandled(id) }
+                    freshScreenshotID = nil
+                }
             }
         }
     }
@@ -436,6 +441,9 @@ struct ContactEditSheet: View {
     @State private var isSaving = false
     @State private var saveError: String?
     @State private var deleteError: String?
+    @State private var pictureRequest: ScreenshotRequest?
+    @State private var readingPicture = false
+    @State private var pictureNote: String?
     @State private var storedImage: UIImage?
     @State private var keptSeparate = false
     @State private var addingTag = false
@@ -477,6 +485,7 @@ struct ContactEditSheet: View {
                 if let merge, !keptSeparate {
                     mergeBanner(merge)
                 }
+                updateFromPictureSection
                 if !links.isEmpty {
                     Section {
                         ContactActionBar(links: links)
@@ -620,7 +629,71 @@ struct ContactEditSheet: View {
                 get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(deleteError ?? "") }
+            .pictureCapture($pictureRequest) { image in Task { await update(from: image) } }
         }
+    }
+
+    /// Read a photo (a new card, an email signature or header) or a screenshot
+    /// and fill in what's new on this contact; saved only with Save.
+    private var updateFromPictureSection: some View {
+        Section {
+            Menu {
+                Button { pictureRequest = .camera } label: { Label("Take a photo", systemImage: "camera") }
+                Button { pictureRequest = .latest } label: { Label("Latest screenshot", systemImage: "clock.arrow.circlepath") }
+                Button { pictureRequest = .choose } label: { Label("Choose from Photos", systemImage: "photo.on.rectangle") }
+                if UIPasteboard.general.hasImages {
+                    Button { pictureRequest = .paste } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "camera.viewfinder")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(Theme.gradientPrimary, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Update from a photo or screenshot")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                        Text("Fills in a new email, phone or other details")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if readingPicture { ProgressView() }
+                }
+                .contentShape(Rectangle())
+            }
+            .disabled(readingPicture)
+            .accessibilityIdentifier("updateFromPicture")
+        } footer: {
+            if let pictureNote { Text(pictureNote) }
+        }
+    }
+
+    /// The picture read as a signature (header included) and merged into the
+    /// form: new values win, replaced ones go to the notes' history.
+    private func update(from image: UIImage) async {
+        readingPicture = true
+        defer { readingPicture = false }
+        guard let cgImage = image.cgImage,
+              var captured = try? await SignatureReader.read(cgImage, ownEmails: account.ownEmails) else {
+            pictureNote = "Couldn't read the picture."
+            return
+        }
+        // It's this person: keep the name on the form.
+        if !contact.name.trimmed.isEmpty { captured.name = "" }
+        let merged = bannerContact.merged(with: captured, countryCode: account.preferences.countryCode)
+        guard !merged.changes.isEmpty else {
+            pictureNote = "Nothing new found in the picture."
+            return
+        }
+        contact = merged.contact
+        details = ContactNotes(parsing: merged.contact.notes)
+        if contact.whatsapp.trimmed.isEmpty, contact.phone.filter(\.isNumber).count >= 6,
+           !PhoneNumber.isLikelyLandline(contact.phone) {
+            contact.whatsapp = contact.phone.trimmed
+        }
+        let names = merged.changes.map { $0 == "Phone" ? "Mobile" : $0 }
+        pictureNote = "Updated \(names.joined(separator: ", ")) from the picture. Check and Save."
     }
 
     /// Swipe left on an opportunity or appointment: deleted from the account.

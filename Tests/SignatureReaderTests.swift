@@ -80,6 +80,35 @@ final class SignatureReaderTests: XCTestCase {
         XCTAssertEqual(draft.contact.phone, "6422 1300")
     }
 
+    /// A misread "21300" never replaces "6422 1300"; a new email still lands.
+    func testPartialNumberKeepsSavedPhone() {
+        var saved = Contact()
+        saved.id = "c1"; saved.name = "Natalie Oh"; saved.phone = "6422 1300"
+        var captured = Contact()
+        captured.phone = "21300"
+        captured.email = "natalie_oh@kwsh.org.sg"
+        let merged = saved.merged(with: captured, countryCode: "65")
+        XCTAssertEqual(merged.contact.phone, "6422 1300")
+        XCTAssertEqual(merged.contact.email, "natalie_oh@kwsh.org.sg")
+        XCTAssertEqual(merged.changes, ["Email"])
+        XCTAssertTrue(Contact.partial("1300", of: ""))           // too short to be a number
+        XCTAssertFalse(Contact.partial("9123 4567", of: "6422 1300"))
+    }
+
+    /// A number the picture doesn't contain is dropped (the AI can invent one).
+    func testUpdateFromHeaderOnlyAddsEmail() async {
+        let c = await SignatureReader.contact(
+            fromLines: ["from: Natalie Oh <Natalie_Oh@kwsh.org.sg>", "Dec 7, 2026, 8:24 AM"], useAI: false)
+        XCTAssertEqual(c.phone, "")
+        XCTAssertEqual(c.officePhone, "")
+        var saved = Contact()
+        saved.id = "c1"; saved.name = "Natalie Oh"; saved.phone = "6422 1300"
+        var captured = c; captured.name = ""
+        let merged = saved.merged(with: captured, countryCode: "65")
+        XCTAssertEqual(merged.contact.phone, "6422 1300")
+        XCTAssertEqual(merged.contact.email, "natalie_oh@kwsh.org.sg")
+    }
+
     func testLabelledPhones() {
         let found = ContactParser.phones(in: "Tel: 6123 4567 | Mobile: 9123 4567 | Fax: 6123 4568")
         XCTAssertEqual(found.map(\.kind), [.office, .mobile, .fax])

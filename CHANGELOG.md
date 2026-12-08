@@ -3,7 +3,7 @@
 All notable changes to Tapcard (iOS) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
-## [1.8.0] — 2026-12-08 · build 22
+## [1.8.0] — 2026-12-08 · build 23
 
 ### Added
 - **Photo of an email signature**: point the camera at a signature on a computer
@@ -17,10 +17,14 @@ Format: [Keep a Changelog](https://keepachangelog.com).
   addresses are never used, and a contact already saved is updated, not duplicated.
 - **Fix a wrong dictation**: ✕ clears the opportunity (or appointment topic) so you can
   say it again; swipe left on a contact's opportunity or appointment to delete it.
-- **Add from a screenshot** is now a row at the top of Contacts (Latest screenshot /
-  Choose from Photos / Paste), and on the Cards tab ("Someone else's — from a
-  screenshot"). A screenshot taken in the last 15 minutes is offered as soon as you open
-  Contacts ("You just took a screenshot — Add"), once Photos access is allowed.
+- **Update a contact from a photo or screenshot**: on a contact, "Update from a photo
+  or screenshot" (camera, latest screenshot, Photos or paste) reads the picture and fills
+  in what's new, e.g. the email from an email header or a new phone number, for you to
+  check and Save. Replaced values are kept in the notes.
+- **Signatures and screenshots live in the Contacts camera menu** (Photo of an email
+  signature / Latest screenshot / Screenshot from Photos / Paste). The list only shows
+  "You just took a screenshot — Add" for a screenshot from the last 15 minutes, once
+  Photos access is allowed.
 - **Contacts from a screenshot**: Contacts → camera menu → "From a screenshot" (or
   "Paste a screenshot") reads an email signature on-device, ignoring the message
   around it, and fills the contact. The card photo is a business card drawn from the
@@ -38,6 +42,8 @@ Format: [Keep a Changelog](https://keepachangelog.com).
   carry `priority` and `tags` (backend migration 20261208090000).
 
 ### Fixed
+- A misread or made-up short number ("21300") no longer replaces a saved phone
+  ("6422 1300"): a number needs 7+ digits and must be in the picture.
 - Card scanning: "Main: … | DID: …" is a main line and a direct line, not a
   mobile; websites keep every part ("www.kwsh.org.sg"); a landline never becomes the
   WhatsApp number.
