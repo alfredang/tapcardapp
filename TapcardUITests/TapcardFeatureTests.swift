@@ -73,6 +73,7 @@ final class TapcardFeatureTests: XCTestCase {
         XCTAssertTrue(app.buttons["Mine — create a digital card"].exists)
         capture(app, name: "Whose card")
         toContacts.tap()
+        capture(app, name: "Scanner opened")
         // The simulator has no camera; the flow still opens the scanner.
         XCTAssertTrue(app.staticTexts["Camera unavailable"].waitForExistence(timeout:5))
         app.buttons["Close"].tap()
