@@ -1,20 +1,22 @@
 import SwiftUI
 
-/// Planner — mirrors the Android screen: Tasks (follow-ups, reminders,
-/// meetings; tap to toggle done) and Appointments, both synced to the CRM.
+/// Planner: Opportunities (what to pursue with whom, with a priority and
+/// tags) and Appointments, both linked to contacts and synced to the CRM.
+/// Made to be used by voice: the big mic opens the form already listening,
+/// and what's said fills it in (contact, priority, tags, date).
 struct PlannerView: View {
     @Environment(AccountStore.self) private var account
+    @Environment(PlannerStore.self) private var planner
+    @Environment(VoiceLaunch.self) private var voiceLaunch
 
-    @State private var section: Section = .tasks
-    @State private var tasks: [CRMTask] = []
-    @State private var appointments: [Appointment] = []
-    @State private var isLoading = false
+    @State private var section: Section = .opportunities
     @State private var errorMessage: String?
-    @State private var editingTask: TaskDraft?
-    @State private var editingAppointment: AppointmentDraft?
+    @State private var editingOpportunity: OpportunityEditor?
+    @State private var editingAppointment: AppointmentEditor?
+    @State private var filterTag: String?
 
     enum Section: String, CaseIterable, Identifiable {
-        case tasks = "Tasks"
+        case opportunities = "Opportunities"
         case appointments = "Appointments"
         var id: String { rawValue }
     }
@@ -29,84 +31,127 @@ struct PlannerView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
 
+                if section == .opportunities, !planner.opportunities.isEmpty { tagBar }
                 list
             }
+            .overlay(alignment: .bottomTrailing) { micButton }
             .navigationTitle("Planner")
             .settingsGear()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        if section == .tasks { editingTask = TaskDraft() }
-                        else { editingAppointment = AppointmentDraft() }
-                    } label: { Image(systemName: "plus") }
+                    Button { add(listening: false) } label: { Image(systemName: "plus") }
+                        .accessibilityLabel(section == .opportunities ? "Add an opportunity" : "Add an appointment")
                 }
             }
-            .sheet(item: $editingTask) { draft in
-                TaskEditSheet(draft: draft) { saved in await save(task: saved) }
+            .sheet(item: $editingOpportunity) { editor in
+                OpportunityEditSheet(task: editor.task, listen: editor.listen)
             }
-            .sheet(item: $editingAppointment) { draft in
-                AppointmentEditSheet(draft: draft) { saved in await save(appointment: saved) }
+            .sheet(item: $editingAppointment) { editor in
+                AppointmentEditSheet(appointment: editor.appointment, listen: editor.listen)
             }
-            .task { await reload() }
-            .refreshable { await reload() }
+            .task { await planner.reload(token: account.token) }
+            .refreshable { await planner.reload(token: account.token) }
+            .onAppear { handleVoiceLaunch() }
+            .onChange(of: voiceLaunch.request) { _, _ in handleVoiceLaunch() }
             .alert("Something went wrong", isPresented: errorBinding) {
                 Button("OK", role: .cancel) {}
             } message: { Text(errorMessage ?? "") }
         }
     }
 
+    /// The big "speak" button: a new opportunity or appointment by voice.
+    private var micButton: some View {
+        Button { add(listening: true) } label: {
+            Image(systemName: "mic.fill")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 66, height: 66)
+                .background(Theme.gradientPrimary, in: Circle())
+                .shadow(color: Theme.primary.opacity(0.35), radius: 12, y: 6)
+        }
+        .padding(.trailing, 20)
+        .padding(.bottom, 16)
+        .accessibilityLabel(section == .opportunities ? "Say an opportunity" : "Say an appointment")
+    }
+
+    private func add(listening: Bool) {
+        if section == .opportunities {
+            editingOpportunity = OpportunityEditor(task: CRMTask(), listen: listening)
+        } else {
+            editingAppointment = AppointmentEditor(appointment: AppointmentEditSheet.newAppointment(), listen: listening)
+        }
+    }
+
+    /// "Hey Siri, add an opportunity in Tapcard" lands here, listening.
+    private func handleVoiceLaunch() {
+        guard let request = voiceLaunch.request else { return }
+        voiceLaunch.request = nil
+        switch request {
+        case .opportunity:
+            section = .opportunities
+            editingOpportunity = OpportunityEditor(task: CRMTask(), listen: true)
+        case .appointment:
+            section = .appointments
+            editingAppointment = AppointmentEditor(appointment: AppointmentEditSheet.newAppointment(), listen: true)
+        }
+    }
+
+    private var tagBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                TagChip(title: "All", count: planner.opportunities.count, selected: filterTag == nil) { filterTag = nil }
+                ForEach(tagsInUse, id: \.self) { tag in
+                    TagChip(title: tag, count: planner.opportunities.filter { $0.tagList.contains(tag) }.count,
+                            selected: filterTag == tag) {
+                        filterTag = filterTag == tag ? nil : tag
+                    }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private var tagsInUse: [String] {
+        var seen = Set<String>()
+        return planner.opportunities.flatMap(\.tagList).filter { seen.insert($0).inserted }
+    }
+
     @ViewBuilder
     private var list: some View {
-        if isLoading && tasks.isEmpty && appointments.isEmpty {
+        if planner.isLoading && planner.opportunities.isEmpty && planner.appointments.isEmpty {
             Spacer(); ProgressView(); Spacer()
-        } else if section == .tasks {
-            tasksList
+        } else if section == .opportunities {
+            opportunitiesList
         } else {
             appointmentsList
         }
     }
 
+    private var shownOpportunities: [CRMTask] {
+        guard let filterTag else { return planner.sortedOpportunities }
+        return planner.sortedOpportunities.filter { $0.tagList.contains(filterTag) }
+    }
+
     @ViewBuilder
-    private var tasksList: some View {
-        if tasks.isEmpty {
-            plannerEmpty("checklist", "No tasks yet", "Add follow-ups, reminders and meetings for the people you meet.")
+    private var opportunitiesList: some View {
+        if planner.opportunities.isEmpty {
+            plannerEmpty("lightbulb", "No opportunities yet",
+                         "Tap the mic and say what you'd like to pursue, e.g. “Explore Copilot training and projects with Natalie Oh, high priority”.")
         } else {
             List {
-                ForEach(tasks) { task in
-                    HStack(spacing: 12) {
-                        Button {
-                            Task { await toggle(task) }
-                        } label: {
-                            Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
-                                .font(.title3)
-                                .foregroundStyle(task.isDone ? .green : .secondary)
-                        }
-                        .buttonStyle(.plain)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(task.title)
-                                .font(.headline)
-                                .strikethrough(task.isDone)
-                                .foregroundStyle(task.isDone ? .secondary : .primary)
-                            HStack(spacing: 6) {
-                                Text(CRMTask.typeLabel(task.type))
-                                if let due = ISO8601.date(from: task.dueAt) {
-                                    Text("· due \(due.formatted(date: .abbreviated, time: .shortened))")
-                                }
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-                        Spacer()
+                ForEach(shownOpportunities) { task in
+                    OpportunityRow(task: task, contactName: planner.contact(id: task.contactId)?.displayName) {
+                        Task { await toggle(task) }
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture { editingTask = TaskDraft(task) }
+                    .onTapGesture { editingOpportunity = OpportunityEditor(task: task, listen: false) }
                     .swipeActions {
                         Button(role: .destructive) {
-                            Task { await delete(task: task) }
+                            Task { await delete(task) }
                         } label: { Label("Delete", systemImage: "trash") }
                     }
                 }
+                Color.clear.frame(height: 70).listRowBackground(Color.clear)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -116,29 +161,21 @@ struct PlannerView: View {
 
     @ViewBuilder
     private var appointmentsList: some View {
-        if appointments.isEmpty {
-            plannerEmpty("calendar.badge.plus", "No appointments yet", "Schedule meetings with your leads and contacts.")
+        if planner.appointments.isEmpty {
+            plannerEmpty("calendar.badge.plus", "No appointments yet",
+                         "Tap the mic and say who and when, e.g. “Meet Natalie Oh next Tuesday at 3pm for an hour about Copilot training”.")
         } else {
             List {
-                ForEach(appointments) { appt in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(appt.name).font(.headline)
-                        if let start = ISO8601.date(from: appt.startAt) {
-                            Text(start.formatted(date: .abbreviated, time: .shortened))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                ForEach(planner.sortedAppointments) { appt in
+                    AppointmentRow(appointment: appt, contactName: planner.contact(id: appt.contactId)?.displayName)
+                        .onTapGesture { editingAppointment = AppointmentEditor(appointment: appt, listen: false) }
+                        .swipeActions {
+                            Button(role: .destructive) {
+                                Task { await delete(appt) }
+                            } label: { Label("Delete", systemImage: "trash") }
                         }
-                        Text(Appointment.statusLabel(appt.status))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(appt.status == "CONFIRMED" ? .green : .secondary)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { editingAppointment = AppointmentDraft(appt) }
-                    .swipeActions {
-                        Button(role: .destructive) {
-                            Task { await delete(appointment: appt) }
-                        } label: { Label("Delete", systemImage: "trash") }
-                    }
                 }
+                Color.clear.frame(height: 70).listRowBackground(Color.clear)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -166,193 +203,403 @@ struct PlannerView: View {
         Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
     }
 
-    private func reload() async {
-        guard let token = account.token else { return }
-        isLoading = true
-        async let t = try? TapcardAPI.fetchTasks(token: token)
-        async let a = try? TapcardAPI.fetchAppointments(token: token)
-        if let fetched = await t { tasks = fetched }
-        if let fetched = await a { appointments = fetched }
-        isLoading = false
-    }
-
     private func toggle(_ task: CRMTask) async {
         guard let token = account.token else { return }
-        let next = task.isDone ? "TODO" : "DONE"
-        do {
-            let updated = try await TapcardAPI.setTaskStatus(token: token, id: task.id, status: next)
-            if let idx = tasks.firstIndex(where: { $0.id == updated.id }) { tasks[idx] = updated }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        do { try await planner.toggleDone(task, token: token) } catch { errorMessage = error.localizedDescription }
     }
 
-    private func save(task draft: TaskDraft) async {
+    private func delete(_ task: CRMTask) async {
         guard let token = account.token else { return }
-        let dueAt = draft.hasDue ? ISO8601.string(from: draft.dueDate) : nil
-        do {
-            if draft.id.isEmpty {
-                let created = try await TapcardAPI.createTask(token: token, title: draft.title, type: draft.type, dueAt: dueAt)
-                tasks.insert(created, at: 0)
-            } else {
-                let updated = try await TapcardAPI.updateTask(token: token, id: draft.id, title: draft.title, type: draft.type, dueAt: dueAt)
-                if let idx = tasks.firstIndex(where: { $0.id == updated.id }) { tasks[idx] = updated }
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        do { try await planner.delete(task, token: token) } catch { errorMessage = error.localizedDescription }
     }
 
-    private func delete(task: CRMTask) async {
+    private func delete(_ appt: Appointment) async {
         guard let token = account.token else { return }
-        do {
-            try await TapcardAPI.deleteTask(token: token, id: task.id)
-            tasks.removeAll { $0.id == task.id }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func save(appointment draft: AppointmentDraft) async {
-        guard let token = account.token else { return }
-        let start = ISO8601.string(from: draft.startDate)
-        let end = ISO8601.string(from: draft.endDate)
-        do {
-            if draft.id.isEmpty {
-                let created = try await TapcardAPI.createAppointment(
-                    token: token, name: draft.name, email: draft.email,
-                    startAt: start, endAt: end, notes: draft.notes)
-                appointments.insert(created, at: 0)
-            } else {
-                let updated = try await TapcardAPI.updateAppointment(
-                    token: token, id: draft.id, name: draft.name, email: draft.email,
-                    startAt: start, endAt: end, notes: draft.notes)
-                if let idx = appointments.firstIndex(where: { $0.id == updated.id }) { appointments[idx] = updated }
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func delete(appointment: Appointment) async {
-        guard let token = account.token else { return }
-        do {
-            try await TapcardAPI.deleteAppointment(token: token, id: appointment.id)
-            appointments.removeAll { $0.id == appointment.id }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        do { try await planner.delete(appt, token: token) } catch { errorMessage = error.localizedDescription }
     }
 }
 
-// ─── Edit sheets ────────────────────────────────────────────────────────────
-
-/// Editable snapshot of a task for the add/edit sheet.
-struct TaskDraft: Identifiable {
-    var id = ""
-    var title = ""
-    var type = "FOLLOW_UP"
-    var hasDue = false
-    var dueDate = Date()
-
-    init() {}
-    init(_ task: CRMTask) {
-        id = task.id
-        title = task.title
-        type = task.type
-        if let due = ISO8601.date(from: task.dueAt) {
-            hasDue = true
-            dueDate = due
-        }
-    }
+/// What an opportunity sheet opens with.
+struct OpportunityEditor: Identifiable {
+    let id = UUID()
+    var task: CRMTask
+    /// Start listening straight away.
+    var listen: Bool
+    /// Opened from a contact: the contact is fixed.
+    var fixedContact = false
 }
 
-struct TaskEditSheet: View {
+struct AppointmentEditor: Identifiable {
+    let id = UUID()
+    var appointment: Appointment
+    var listen: Bool
+    var fixedContact = false
+}
+
+// ─── Opportunity form ───────────────────────────────────────────────────────
+
+/// Add or edit an opportunity. Speak, and the sentence fills the title,
+/// contact, priority, tags and due date; everything else is a tap.
+struct OpportunityEditSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State var draft: TaskDraft
-    let onSave: (TaskDraft) async -> Void
+    @Environment(AccountStore.self) private var account
+    @Environment(PlannerStore.self) private var planner
+
+    @State private var task: CRMTask
+    private let listen: Bool
+    private let fixedContact: Bool
+
+    @State private var speech = SpeechRecognizer()
+    @State private var understanding = false
+    @State private var unknownName = ""
+    @State private var hasDue: Bool
+    @State private var dueDate: Date
+    @State private var pickingContact = false
+    @State private var addingTag = false
+    @State private var newTag = ""
+    @State private var isSaving = false
+    @State private var saveError: String?
+
+    init(task: CRMTask, listen: Bool, fixedContact: Bool = false) {
+        _task = State(initialValue: task)
+        self.listen = listen
+        self.fixedContact = fixedContact
+        let due = ISO8601.date(from: task.dueAt)
+        _hasDue = State(initialValue: due != nil)
+        _dueDate = State(initialValue: due ?? Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("What needs doing?", text: $draft.title)
-                Picker("Type", selection: $draft.type) {
-                    ForEach(CRMTask.types, id: \.self) { Text(CRMTask.typeLabel($0)).tag($0) }
+                Section {
+                    VoiceInputCard(speech: speech,
+                                   hint: "Say it, e.g. “Explore Copilot training and projects, high priority”.",
+                                   understanding: understanding)
                 }
-                Toggle("Due date", isOn: $draft.hasDue)
-                if draft.hasDue {
-                    DatePicker("Due", selection: $draft.dueDate)
+                Section("Opportunity") {
+                    TextField("What's the opportunity?", text: $task.title, axis: .vertical)
+                        .lineLimit(1...4)
+                }
+                Section {
+                    contactRow
+                } header: {
+                    Text("Contact")
+                } footer: {
+                    if !unknownName.isEmpty, task.contactId == nil {
+                        Text("“\(unknownName)” isn't in your contacts. Tap to choose someone.")
+                    }
+                }
+                Section("Priority") {
+                    Picker("Priority", selection: $task.priority) {
+                        ForEach(CRMTask.priorities, id: \.self) { Text(CRMTask.priorityLabel($0)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Section("Tags") {
+                    FlowLayout(spacing: 8) {
+                        ForEach(tagOptions, id: \.self) { tag in
+                            TagChip(title: tag, selected: hasTag(tag)) { toggle(tag) }
+                        }
+                        TagChip(title: "New", selected: false, systemImage: "plus") {
+                            newTag = ""
+                            addingTag = true
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                Section {
+                    Toggle("Due date", isOn: $hasDue.animation())
+                    if hasDue {
+                        DatePicker("Due", selection: $dueDate, displayedComponents: .date)
+                    }
+                }
+                if !task.id.isEmpty {
+                    Section {
+                        Toggle("Done", isOn: Binding(
+                            get: { task.status == "DONE" },
+                            set: { task.status = $0 ? "DONE" : "TODO" }))
+                    }
                 }
             }
-            .navigationTitle(draft.id.isEmpty ? "New task" : "Edit task")
+            .navigationTitle(task.id.isEmpty ? "New opportunity" : "Opportunity")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        Task { await onSave(draft); dismiss() }
-                    }
-                    .disabled(draft.title.trimmed.isEmpty)
+                    Button("Save") { Task { await save() } }
+                        .disabled(task.title.trimmed.isEmpty || isSaving)
+                }
+            }
+            .sheet(isPresented: $pickingContact) {
+                ContactPickerSheet(contacts: planner.contacts, selectedId: task.contactId) { picked in
+                    task.contactId = picked?.id
+                    if picked != nil { unknownName = "" }
+                }
+            }
+            .alert("New tag", isPresented: $addingTag) {
+                TextField("Tag", text: $newTag)
+                Button("Add") {
+                    let tag = newTag.trimmed
+                    if !tag.isEmpty, !hasTag(tag) { task.tagList.append(String(tag.prefix(30))) }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Couldn't save", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(saveError ?? "") }
+            .task {
+                speech.contextualStrings = planner.contacts.map(\.name) + planner.opportunityTags
+                if listen { await speech.start() }
+            }
+            .onChange(of: speech.phase) { _, phase in
+                if phase == .finished, !speech.transcript.isEmpty { Task { await apply(speech.transcript) } }
+            }
+            .onDisappear { speech.cancel() }
+        }
+    }
+
+    @ViewBuilder
+    private var contactRow: some View {
+        let contact = planner.contact(id: task.contactId)
+        if fixedContact {
+            Label(contact?.displayName ?? "This contact", systemImage: "person.crop.circle.fill")
+        } else {
+            Button { pickingContact = true } label: {
+                HStack {
+                    Label(contact?.displayName ?? "Choose a contact", systemImage: "person.crop.circle")
+                        .foregroundStyle(contact == nil ? Theme.primary : .primary)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
                 }
             }
         }
     }
-}
 
-/// Editable snapshot of an appointment for the add/edit sheet.
-struct AppointmentDraft: Identifiable {
-    var id = ""
-    var name = ""
-    var email = ""
-    var notes = ""
-    var startDate = Date()
-    var endDate = Date().addingTimeInterval(3600)
+    private var tagOptions: [String] {
+        planner.opportunityTags + task.tagList.filter { t in
+            !planner.opportunityTags.contains { $0.caseInsensitiveCompare(t) == .orderedSame }
+        }
+    }
 
-    init() {}
-    init(_ appt: Appointment) {
-        id = appt.id
-        name = appt.name
-        email = appt.email ?? ""
-        notes = appt.notes ?? ""
-        startDate = ISO8601.date(from: appt.startAt) ?? Date()
-        endDate = ISO8601.date(from: appt.endAt) ?? Date().addingTimeInterval(3600)
+    private func hasTag(_ tag: String) -> Bool {
+        task.tagList.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
+    }
+
+    private func toggle(_ tag: String) {
+        if hasTag(tag) { task.tagList.removeAll { $0.caseInsensitiveCompare(tag) == .orderedSame } }
+        else { task.tagList.append(tag) }
+    }
+
+    private func apply(_ text: String) async {
+        understanding = true
+        let result = await VoiceCommandParser.opportunity(from: text, contacts: planner.contacts,
+                                                         knownTags: planner.opportunityTags)
+        understanding = false
+        withAnimation {
+            if !result.title.isEmpty { task.title = result.title }
+            task.priority = result.priority
+            if !result.tags.isEmpty { task.tagList = result.tags }
+            if !fixedContact {
+                if let id = result.contactId { task.contactId = id; unknownName = "" }
+                else { unknownName = result.unknownName }
+            }
+            if let due = result.due { hasDue = true; dueDate = due }
+        }
+    }
+
+    private func save() async {
+        guard let token = account.token else { return }
+        isSaving = true
+        task.dueAt = hasDue ? ISO8601.string(from: Calendar.current.startOfDay(for: dueDate).addingTimeInterval(9 * 3600)) : nil
+        do {
+            try await planner.save(task, token: token)
+            dismiss()
+        } catch {
+            saveError = error.localizedDescription
+            isSaving = false
+        }
     }
 }
 
+// ─── Appointment form ───────────────────────────────────────────────────────
+
+/// Book or edit an appointment with a contact. Speak who, when, how long
+/// and what about; durations are one tap.
 struct AppointmentEditSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State var draft: AppointmentDraft
-    let onSave: (AppointmentDraft) async -> Void
+    @Environment(AccountStore.self) private var account
+    @Environment(PlannerStore.self) private var planner
+
+    @State private var appointment: Appointment
+    @State private var start: Date
+    @State private var end: Date
+    private let listen: Bool
+    private let fixedContact: Bool
+
+    @State private var speech = SpeechRecognizer()
+    @State private var understanding = false
+    @State private var unknownName = ""
+    @State private var pickingContact = false
+    @State private var isSaving = false
+    @State private var saveError: String?
+
+    static let statuses = ["CONFIRMED", "REQUESTED", "COMPLETED", "CANCELLED"]
+
+    /// A new appointment at the next full hour, for an hour.
+    static func newAppointment(with contact: Contact? = nil) -> Appointment {
+        let cal = Calendar.current
+        let nextHour = cal.nextDate(after: .now, matching: DateComponents(minute: 0), matchingPolicy: .nextTime) ?? .now
+        var appt = Appointment(startAt: ISO8601.string(from: nextHour),
+                               endAt: ISO8601.string(from: nextHour.addingTimeInterval(3600)),
+                               status: "CONFIRMED")
+        if let contact {
+            appt.contactId = contact.id
+            appt.name = contact.displayName
+            appt.email = contact.email
+        }
+        return appt
+    }
+
+    init(appointment: Appointment, listen: Bool, fixedContact: Bool = false) {
+        _appointment = State(initialValue: appointment)
+        let s = ISO8601.date(from: appointment.startAt) ?? .now
+        _start = State(initialValue: s)
+        _end = State(initialValue: ISO8601.date(from: appointment.endAt) ?? s.addingTimeInterval(3600))
+        self.listen = listen
+        self.fixedContact = fixedContact
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Who") {
-                    TextField("Name", text: $draft.name)
-                    TextField("Email (optional)", text: $draft.email)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
+                Section {
+                    VoiceInputCard(speech: speech,
+                                   hint: "Say it, e.g. “Meet Natalie Oh next Tuesday at 3pm for an hour about Copilot training”.",
+                                   understanding: understanding)
+                }
+                Section {
+                    contactRow
+                    if appointment.contactId == nil {
+                        TextField("Name (not in contacts)", text: $appointment.name)
+                    }
+                } header: {
+                    Text("With")
+                } footer: {
+                    if !unknownName.isEmpty, appointment.contactId == nil {
+                        Text("“\(unknownName)” isn't in your contacts. Tap to choose someone.")
+                    }
                 }
                 Section("When") {
-                    DatePicker("Starts", selection: $draft.startDate)
-                    DatePicker("Ends", selection: $draft.endDate)
+                    DatePicker("Starts", selection: $start)
+                        .onChange(of: start) { old, new in end = new.addingTimeInterval(end.timeIntervalSince(old)) }
+                    DatePicker("Ends", selection: $end, in: start...)
+                    HStack(spacing: 8) {
+                        ForEach([30, 60, 90, 120], id: \.self) { minutes in
+                            TagChip(title: minutes < 60 ? "\(minutes) min" : String(format: "%g h", Double(minutes) / 60),
+                                    selected: Int(end.timeIntervalSince(start) / 60) == minutes) {
+                                end = start.addingTimeInterval(Double(minutes) * 60)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
-                Section("Notes") {
-                    TextField("Notes (optional)", text: $draft.notes, axis: .vertical)
-                        .lineLimit(3...6)
+                Section("About") {
+                    TextField("What's it about? (optional)", text: Binding(
+                        get: { appointment.notes ?? "" }, set: { appointment.notes = $0 }), axis: .vertical)
+                        .lineLimit(1...4)
+                    Picker("Status", selection: $appointment.status) {
+                        ForEach(Self.statuses, id: \.self) { Text(Appointment.statusLabel($0)).tag($0) }
+                    }
                 }
             }
-            .navigationTitle(draft.id.isEmpty ? "New appointment" : "Edit appointment")
+            .navigationTitle(appointment.id.isEmpty ? "Set appointment" : "Appointment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        Task { await onSave(draft); dismiss() }
-                    }
-                    .disabled(draft.name.trimmed.isEmpty || draft.endDate <= draft.startDate)
+                    Button("Save") { Task { await save() } }
+                        .disabled(appointment.name.trimmed.isEmpty || end <= start || isSaving)
                 }
             }
+            .sheet(isPresented: $pickingContact) {
+                ContactPickerSheet(contacts: planner.contacts, selectedId: appointment.contactId) { link($0) }
+            }
+            .alert("Couldn't save", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(saveError ?? "") }
+            .task {
+                speech.contextualStrings = planner.contacts.map(\.name)
+                if listen { await speech.start() }
+            }
+            .onChange(of: speech.phase) { _, phase in
+                if phase == .finished, !speech.transcript.isEmpty { Task { await apply(speech.transcript) } }
+            }
+            .onDisappear { speech.cancel() }
+        }
+    }
+
+    @ViewBuilder
+    private var contactRow: some View {
+        let contact = planner.contact(id: appointment.contactId)
+        if fixedContact {
+            Label(contact?.displayName ?? appointment.name, systemImage: "person.crop.circle.fill")
+        } else {
+            Button { pickingContact = true } label: {
+                HStack {
+                    Label(contact?.displayName ?? "Choose a contact", systemImage: "person.crop.circle")
+                        .foregroundStyle(contact == nil ? Theme.primary : .primary)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+
+    private func link(_ contact: Contact?) {
+        appointment.contactId = contact?.id
+        if let contact {
+            appointment.name = contact.displayName
+            appointment.email = contact.email
+            unknownName = ""
+        }
+    }
+
+    private func apply(_ text: String) async {
+        understanding = true
+        let result = await VoiceCommandParser.appointment(from: text, contacts: planner.contacts)
+        understanding = false
+        withAnimation {
+            if !fixedContact {
+                if let id = result.contactId, let contact = planner.contact(id: id) { link(contact) }
+                else if !result.unknownName.isEmpty {
+                    unknownName = result.unknownName
+                    if appointment.contactId == nil { appointment.name = result.unknownName }
+                }
+            }
+            if let s = result.start {
+                start = s
+                end = s.addingTimeInterval(Double(result.minutes) * 60)
+            } else {
+                end = start.addingTimeInterval(Double(result.minutes) * 60)
+            }
+            if !result.topic.isEmpty { appointment.notes = result.topic }
+        }
+    }
+
+    private func save() async {
+        guard let token = account.token else { return }
+        isSaving = true
+        appointment.startAt = ISO8601.string(from: start)
+        appointment.endAt = ISO8601.string(from: end)
+        do {
+            try await planner.save(appointment, token: token)
+            dismiss()
+        } catch {
+            saveError = error.localizedDescription
+            isSaving = false
         }
     }
 }

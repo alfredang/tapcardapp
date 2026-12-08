@@ -7,7 +7,8 @@ import NaturalLanguage
 /// ranked to guess the person's name, job title and company.
 enum ContactParser {
     private static let emailRegex = #"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#
-    private static let urlRegex = #"((https?://)?(www\.)?[A-Z0-9-]+\.[A-Z]{2,}(/[^\s]*)?)"#
+    // Any number of dot-separated labels, so "www.kwsh.org.sg" keeps its ".sg".
+    private static let urlRegex = #"((https?://)?(www\.)?[A-Z0-9-]+(\.[A-Z0-9-]+)*\.[A-Z]{2,}(/[^\s|]*)?)"#
     // Phone: 7+ digits allowing +, spaces, dashes, parentheses and dots.
     private static let phoneRegex = #"(\+?\d[\d\s().\-]{6,}\d)"#
 
@@ -25,9 +26,14 @@ enum ContactParser {
         "infotech", "institute", "agency", "enterprise", "international",
     ]
 
-    static func parse(lines: [String]) -> BusinessCard {
+    /// - Parameter signature: the lines come from an email signature (see
+    ///   `signatureLines`), not a printed card: a short capitalised line after
+    ///   the name is the organisation, and text with no digits is a slogan,
+    ///   never part of the address.
+    static func parse(lines: [String], signature: Bool = false) -> BusinessCard {
         var card = BusinessCard()
         var remaining: [String] = []
+        var phones: [FoundPhone] = []
 
         for line in lines {
             if card.email.isEmpty, let email = firstMatch(emailRegex, in: line) {
@@ -41,13 +47,9 @@ enum ContactParser {
                 card.website = normalizeURL(url)
                 continue
             }
-            if let phone = firstMatch(phoneRegex, in: line) {
-                let mobileHint = line.lowercased()
-                if mobileHint.contains("m") || mobileHint.contains("cell") || mobileHint.contains("mobile") {
-                    if card.mobile.isEmpty { card.mobile = phone.cleanedPhone; continue }
-                }
-                if card.officePhone.isEmpty { card.officePhone = phone.cleanedPhone; continue }
-                if card.mobile.isEmpty { card.mobile = phone.cleanedPhone; continue }
+            let found = self.phones(in: line)
+            if !found.isEmpty {
+                phones += found
                 continue
             }
             if line.lowercased().contains("linkedin") {
@@ -55,6 +57,7 @@ enum ContactParser {
             }
             remaining.append(line)
         }
+        assign(phones, to: &card)
 
         // A detected PERSON name trumps line-order heuristics — "Tertiary
         // Infotech" looks like a name to the capitalization check, while
@@ -85,10 +88,14 @@ enum ContactParser {
                 addressParts.append(line)
             } else if nameCandidate == nil, detectedName == nil, looksLikeName(line) {
                 nameCandidate = line
-            } else if companyCandidate == nil, detectedName != nil, looksLikeName(line) {
+            } else if companyCandidate == nil, detectedName != nil || (signature && nameCandidate != nil),
+                      looksLikeName(line) {
                 // We already know who the person is — a short capitalized line
                 // is then almost always the brand/logo text.
                 companyCandidate = line
+            } else if signature, !line.contains(where: \.isNumber) {
+                // A signature's slogan ("Always Professional, Always Caring").
+                continue
             } else {
                 addressParts.append(line)
             }
@@ -133,6 +140,128 @@ enum ContactParser {
             if let found { return found }
         }
         return nil
+    }
+
+    // MARK: - Phones
+
+    /// A phone number and what its label says it is.
+    struct FoundPhone: Equatable {
+        enum Kind { case mobile, direct, office, fax, unlabelled }
+        var kind: Kind
+        var number: String
+    }
+
+    /// Every number in a line with its own label: "Main: 6422 1200 | DID:
+    /// 6422 1300" is a main line and a direct line, not one mobile. The label
+    /// is the word nearest before the number; an unlabelled Singapore number
+    /// is a mobile when it starts with 8 or 9 and a landline when it starts
+    /// with 6.
+    static func phones(in line: String) -> [FoundPhone] {
+        guard let regex = try? NSRegularExpression(pattern: phoneRegex) else { return [] }
+        let ns = line as NSString
+        var cursor = 0
+        var found: [FoundPhone] = []
+        for match in regex.matches(in: line, range: NSRange(location: 0, length: ns.length)) {
+            let label = ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            cursor = match.range.location + match.range.length
+            let number = ns.substring(with: match.range).trimmingCharacters(in: .whitespacesAndNewlines)
+            found.append(FoundPhone(kind: kind(label: label, number: number), number: number))
+        }
+        return found
+    }
+
+    /// Every number in the lines, in order.
+    static func phones(inLines lines: [String]) -> [FoundPhone] {
+        lines.flatMap { phones(in: $0) }
+    }
+
+    private static let mobileLabels: Set<String> = ["m", "mob", "mobile", "cell", "cellphone", "hp", "handphone", "h"]
+    private static let directLabels: Set<String> = ["did", "direct", "dl", "dir", "ddi"]
+    private static let officeLabels: Set<String> = ["t", "tel", "telephone", "o", "office", "main", "p", "ph",
+                                                    "phone", "general", "hotline", "line", "gen", "w", "work"]
+    private static let faxLabels: Set<String> = ["f", "fax"]
+
+    private static func kind(label: String, number: String) -> FoundPhone.Kind {
+        let words = label.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        for word in words.reversed() {
+            if faxLabels.contains(word) { return .fax }
+            if mobileLabels.contains(word) { return .mobile }
+            if directLabels.contains(word) { return .direct }
+            if officeLabels.contains(word) { return .office }
+        }
+        var digits = number.filter { $0.isASCII && $0.isNumber }
+        if digits.count == 10, digits.hasPrefix("65") { digits.removeFirst(2) }
+        if digits.count == 8, let first = digits.first {
+            if first == "8" || first == "9" { return .mobile }
+            if first == "6" { return .office }
+        }
+        return .unlabelled
+    }
+
+    /// Mobile → `mobile`; a direct line beats the main line for
+    /// `officePhone`; unlabelled numbers fill the office line, then the
+    /// mobile. Fax numbers are dropped.
+    private static func assign(_ phones: [FoundPhone], to card: inout BusinessCard) {
+        func first(_ kind: FoundPhone.Kind) -> String? { phones.first { $0.kind == kind }?.number }
+        card.mobile = first(.mobile) ?? ""
+        card.officePhone = first(.direct) ?? first(.office) ?? ""
+        for phone in phones where phone.kind == .unlabelled {
+            if card.officePhone.isEmpty { card.officePhone = phone.number }
+            else if card.mobile.isEmpty { card.mobile = phone.number }
+        }
+    }
+
+    // MARK: - Email signatures
+
+    /// The lines of a screenshot that belong to the sender's signature. Drops
+    /// the message around it (greetings, sentences, sign-offs), the To/Cc
+    /// header lines (your own address), disclaimers and social-network
+    /// labels, and repeats inside a line ("Senior Executive, Community
+    /// Training Institute | Community Training Institute").
+    static func signatureLines(_ lines: [String]) -> [String] {
+        lines.compactMap { raw -> String? in
+            let line = dedupeSegments(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+            let lower = line.lowercased()
+            let words = line.split(whereSeparator: \.isWhitespace)
+            let hasDigits = line.contains(where: \.isNumber)
+            if line.isEmpty { return nil }
+            if lower.range(of: #"^(to|cc|bcc|subject|sent|date|reply-to)\s*:"#, options: .regularExpression) != nil {
+                return nil
+            }
+            if lower.range(of: #"^(dear|hi|hello|hey|good (morning|afternoon|evening))\b"#,
+                           options: .regularExpression) != nil { return nil }
+            if words.count <= 4, lower.range(of: #"^(thanks|thank you|many thanks|regards|best|best regards|kind regards|warm regards|warmest regards|sincerely|yours sincerely|yours faithfully|yours truly|cheers|rgds|br)\b"#,
+                                             options: .regularExpression) != nil { return nil }
+            if ["confidential", "intended recipient", "disclaimer", "privileged", "unsubscribe"]
+                .contains(where: { lower.contains($0) }) { return nil }
+            // Message text: a long line, or a sentence, with no number in it.
+            if !hasDigits, !lower.contains("@"),
+               words.count >= 9 || (words.count >= 5 && [".", "?", "!"].contains(where: { line.hasSuffix($0) })) {
+                return nil
+            }
+            // "Facebook | Instagram", "LinkedIn · X".
+            let social: Set<String> = ["facebook", "instagram", "linkedin", "twitter", "x", "youtube",
+                                       "tiktok", "whatsapp", "telegram", "follow", "us", "on", "find"]
+            let tokens = lower.split(whereSeparator: { !$0.isLetter }).map(String.init)
+            if !tokens.isEmpty, !hasDigits, !line.contains("."), tokens.allSatisfy(social.contains) { return nil }
+            return line
+        }
+    }
+
+    /// "A, B | B" → "A, B": drops a "|"-separated part already said by another.
+    private static func dedupeSegments(_ line: String) -> String {
+        let parts = line.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard parts.count > 1 else { return line }
+        var kept: [String] = []
+        for (i, part) in parts.enumerated() {
+            let saidElsewhere = parts.enumerated().contains { j, other in
+                j != i && other.count >= part.count && other.localizedCaseInsensitiveContains(part)
+                    && (other.count > part.count || j < i)
+            }
+            if !saidElsewhere { kept.append(part) }
+        }
+        return kept.joined(separator: " | ")
     }
 
     // MARK: - Heuristics
@@ -188,11 +317,5 @@ enum ContactParser {
             return nil
         }
         return String(text[r])
-    }
-}
-
-private extension String {
-    var cleanedPhone: String {
-        trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

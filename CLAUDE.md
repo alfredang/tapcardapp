@@ -100,6 +100,18 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   `AccountStore.saveContact` and `ContactEditSheet` fill an empty WhatsApp from the mobile
   (never the office line). Your own card is filled and saved once
   (`fillWhatsAppIfMissing`, flag `tapcard.whatsappFilled.<id>`), so clearing it sticks.
+- **Screenshot capture** (Unreleased): `SignatureReader` = OCR → `ContactParser.signatureLines`
+  (drops message text, greetings, To/Cc, socials) → `parse(signature: true)` → AI pass. Phones
+  are label-driven (`ContactParser.phones`: M/HP → mobile, DID → office line, Main → Office
+  note, Fax dropped). The card photo is `ContactBanner` (drawn, 1575×900); it never replaces
+  an existing real card photo.
+- **Opportunities = backend Tasks** (`CRMTask` + `priority`, `tags`); appointments carry
+  `contactId`. Both live in `PlannerStore` (environment), shared by Planner and the contact
+  form. Voice: `SpeechRecognizer` (on-device, stops on a pause; tap/recognition callbacks
+  are built in `nonisolated` helpers, or Swift 6 traps on the audio thread) →
+  `VoiceCommandParser` (FoundationModels `VoiceAI` + rules; dates via `NSDataDetector`,
+  names via `ContactResolver`). Siri shortcuts in `App/VoiceIntents.swift` set
+  `VoiceLaunch.request`; RootView switches to Planner, which opens the form listening.
 - **Simulator has no camera** → the review screen also supports manual entry ("Enter details
   manually") so the flow is testable without a camera.
 

@@ -51,6 +51,11 @@ way (on-device OCR + Apple Intelligence) and opens a pre-filled contact to check
 synced with the web CRM. The Contacts tab also has its own **Scan a business card** button
 beside the QR scan.
 
+- **From a screenshot** — Contacts → camera menu → **From a screenshot** (or **Paste a
+  screenshot**) reads an email signature on-device. The message around it, greetings,
+  social-network labels and slogans are ignored; "Main … | DID …" becomes the person's direct
+  line plus the office line. With no paper card, the contact's card photo is a business card
+  drawn from the details, updating live as you edit.
 - **Card photo on the contact** — the scanned card is stored with your Tapcard account
   (`/api/mobile/contacts/{id}/card-image`) and cached on the phone, so it shows on a new
   iPhone, on Android and on the website.
@@ -58,8 +63,23 @@ beside the QR scan.
   full name; the match is updated and the replaced values are kept in its notes.
 - **Categories** — Work, Personal, Business, Clients, Investors or your own; filter, rename
   and reorder them. The list syncs with the account (settings `contactTags`).
-- **Company and Opportunities** — Company name, Office no. and Website; follow-up notes; Call,
-  WhatsApp and Email buttons. WhatsApp defaults to the mobile number.
+- **Company and Notes** — Company name, Office no. and Website; notes; Call, WhatsApp and
+  Email buttons. WhatsApp defaults to the mobile number, never a landline.
+- **Opportunities and Appointments per contact** — tap **Say an opportunity** or **Set an
+  appointment** on a contact and speak; both are listed with the contact and in Planner.
+
+### Planner: Opportunities & Appointments, by voice
+
+- **Opportunities** — what to pursue with whom: title, contact, priority (High / Medium /
+  Low), tags and a due date; filter by tag, tick off when done.
+- **Appointments** — linked to a contact, with one-tap durations and a status.
+- **Speak instead of typing** — the big mic opens the form already listening. Say
+  *"Explore Copilot training and projects with Natalie Oh, high priority"* or *"Meet Natalie
+  next Tuesday at 3pm for an hour about Copilot training"*: on-device speech recognition and
+  Apple Intelligence fill in the contact (from your Contacts), priority, tags, date, duration
+  and topic. Everything else is a tap.
+- **Siri** — *"Add an opportunity in Tapcard"* or *"Set an appointment in Tapcard"* opens
+  Planner listening.
 
 ### Analytics & About
 
@@ -95,7 +115,8 @@ beside the QR scan.
 | Category | Details |
 |---|---|
 | **Language / UI** | Swift 6 (strict concurrency), SwiftUI, MVVM, iOS 18+ |
-| **Scanning / OCR** | AVFoundation + Vision (`VNDetectDocumentSegmentationRequest`, `VNRecognizeTextRequest`); Apple Intelligence (FoundationModels, iOS 26+) refines the parsed fields |
+| **Scanning / OCR** | AVFoundation + Vision (`VNDetectDocumentSegmentationRequest`, `VNRecognizeTextRequest`); Apple Intelligence (FoundationModels, iOS 26+) refines the parsed fields; email-signature screenshots via `SignatureReader` |
+| **Voice** | Speech framework (on-device recognition, stops on a pause), FoundationModels to read the sentence, `NSDataDetector` for dates; App Intents / App Shortcuts for Siri |
 | **State** | `@Observable` view models, `@MainActor` isolation |
 | **Networking** | `URLSession` async/await → Tapcard REST API |
 | **Storage** | Your Tapcard account (cards, contacts, card photos, settings); Keychain (session); Application Support (card photo cache) |
@@ -107,14 +128,19 @@ beside the QR scan.
 ## Architecture (MVVM)
 
 ```
-App/          TapcardApp.swift — @main, injects AccountStore
-Models/       BusinessCard (scanned/edited fields), CardTheme, PublishedCard
+App/          TapcardApp.swift — @main, injects AccountStore, PlannerStore;
+              VoiceIntents (Siri shortcuts → VoiceLaunch)
+Models/       BusinessCard (scanned/edited fields), CardTheme, PublishedCard,
+              CRM (Contact, CRMTask = opportunity, Appointment)
 Services/     CardScannerService (single-shot camera), OCRService (Vision), ContactParser,
-              AIContactExtractor (Apple Intelligence),
+              AIContactExtractor (Apple Intelligence), SignatureReader (screenshots),
+              SpeechRecognizer, VoiceCommandParser (+ ContactResolver, VoiceAI),
               TapcardAPI (backend onboarding), KeychainStore
-ViewModels/   ScanViewModel (scan→review→publish, shared card reader), AccountStore  (@MainActor @Observable)
+ViewModels/   ScanViewModel (scan→review→publish, shared card reader), AccountStore,
+              PlannerStore (opportunities + appointments)  (@MainActor @Observable)
 Views/        Home, ScanFlow, ReviewCard, CardResult, SavedCardDetail, Settings (gear),
-              Contacts + ContactScanFlow, Planner, Analytics, About; Components/
+              Contacts + ContactScanFlow, Planner, Analytics, About;
+              Components/ (ContactBanner, VoiceInput, …)
 Utilities/    Constants (backend URL), QRGenerator (+ Color hex), DemoSupport
 Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
 ```
@@ -135,7 +161,9 @@ POST /api/mobile/onboard
 It finds-or-creates the account from the card's email and publishes the digital card in a
 single round-trip, persisting to the same database the Tapcard web app uses. After sign-in the
 app uses the bearer-token `/api/mobile/*` routes (cards, contacts and card images, leads,
-planner, settings, analytics, LinkedIn connect), the same data the website shows.
+planner, settings, analytics, LinkedIn connect), the same data the website shows. Planner
+opportunities are `/api/mobile/tasks` (with `priority`, `tags`, `contactId`) and appointments
+`/api/mobile/appointments` (with `contactId`).
 
 ---
 
@@ -162,6 +190,10 @@ xcodebuild -project Tapcard.xcodeproj -scheme Tapcard \
 ## Privacy
 
 - Scanning, OCR and parsing run **on-device** with Vision — no third-party SDKs.
+- Voice: the microphone is used only while the mic button is on. Speech is recognised
+  on-device where the iPhone supports it (otherwise by Apple's speech service), and the
+  sentence is read by the on-device Apple Intelligence model; only the resulting opportunity
+  or appointment is saved to your account.
 - Only the card you publish (your name, contact details and email) — and the contacts you
   choose to save from other people's cards, with their card photos — are sent to your Tapcard account; `PrivacyInfo.xcprivacy` declares this as app-functionality data, not tracking.
 - Full policy: [tapcard.tertiaryinfotech.com/privacy](https://tapcard.tertiaryinfotech.com/privacy)

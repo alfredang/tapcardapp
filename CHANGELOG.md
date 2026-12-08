@@ -3,6 +3,33 @@
 All notable changes to Tapcard (iOS) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
+## [Unreleased]
+
+### Added
+- **Contacts from a screenshot**: Contacts → camera menu → "From a screenshot" (or
+  "Paste a screenshot") reads an email signature on-device, ignoring the message
+  around it, and fills the contact. The card photo is a business card drawn from the
+  details, which updates as you edit.
+- **Opportunities** replace Tasks in Planner: title, contact, priority (High /
+  Medium / Low), tags and a due date, filtered by tag. Each contact has an
+  Opportunities section ("Say an opportunity") and an Appointments section
+  ("Set an appointment").
+- **Voice first**: the opportunity and appointment forms open listening, and what
+  you say fills them in (contact from your Contacts, priority, tags, dates such as
+  "next Tuesday at 3pm", duration, topic) using on-device speech and Apple
+  Intelligence, with rule-based fallback. Siri: "Add an opportunity in Tapcard",
+  "Set an appointment in Tapcard".
+- Appointments are linked to a contact (backend `Appointment.contactId`); tasks
+  carry `priority` and `tags` (backend migration 20261208090000).
+
+### Fixed
+- Card scanning: "Main: … | DID: …" is a main line and a direct line, not a
+  mobile; websites keep every part ("www.kwsh.org.sg"); a landline never becomes the
+  WhatsApp number.
+- A card from another Tapcard account used on this phone (or one deleted on the
+  website) no longer shows as a second card: when signed in, only the account's
+  own cards and never-published local cards are listed.
+
 ## [1.7.0] — 2026-12-04 · build 21
 
 ### Added

@@ -41,6 +41,16 @@ enum PhoneNumber {
         return cc + digits
     }
 
+    /// True for a number that is plainly a landline, which never becomes a
+    /// contact's WhatsApp by default: a Singapore number starting with 6
+    /// (e.g. an email signature's DID line), a Malaysian one not starting with 1.
+    static func isLikelyLandline(_ raw: String, countryCode: String = defaultCountryCode) -> Bool {
+        let digits = internationalDigits(raw, countryCode: countryCode)
+        if digits.hasPrefix("65"), digits.count == 10 { return digits.dropFirst(2).first == "6" }
+        if digits.hasPrefix("60"), (10...11).contains(digits.count) { return digits.dropFirst(2).first != "1" }
+        return false
+    }
+
     /// Readable international form of digits from `internationalDigits`:
     /// "6596983731" → "+65 9698 3731". Groups of four after the country code
     /// when it's the account's own; otherwise just "+digits".

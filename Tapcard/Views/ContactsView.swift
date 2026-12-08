@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// Contacts hub — mirrors the Android screen: a Leads inbox (captured from
 /// your public cards; save-as-contact or dismiss) and your saved Contacts
@@ -19,6 +20,15 @@ struct ContactsView: View {
     @State private var showTagManager = false
     @State private var showQRScanner = false
     @State private var showCardScanner = false
+    @State private var showScreenshotPicker = false
+    @State private var screenshotItem: PhotosPickerItem?
+    /// A screenshot (e.g. of an email signature) to read into a contact.
+    @State private var screenshot: Screenshot?
+
+    struct Screenshot: Identifiable {
+        let id = UUID()
+        let image: UIImage
+    }
 
     /// What the edit form opens with: a contact, and the record it matched
     /// when a QR capture is someone already saved.
@@ -54,8 +64,22 @@ struct ContactsView: View {
             .settingsGear()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showCardScanner = true } label: { Image(systemName: "camera.viewfinder") }
-                        .accessibilityLabel("Scan a business card")
+                    Menu {
+                        Button { showCardScanner = true } label: {
+                            Label("Scan a business card", systemImage: "camera.viewfinder")
+                        }
+                        Button { showScreenshotPicker = true } label: {
+                            Label("From a screenshot", systemImage: "photo.on.rectangle")
+                        }
+                        if UIPasteboard.general.hasImages {
+                            Button {
+                                if let image = UIPasteboard.general.image { screenshot = Screenshot(image: image) }
+                            } label: {
+                                Label("Paste a screenshot", systemImage: "doc.on.clipboard")
+                            }
+                        }
+                    } label: { Image(systemName: "camera.viewfinder") }
+                        .accessibilityLabel("Capture a contact")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showQRScanner = true } label: { Image(systemName: "qrcode.viewfinder") }
@@ -95,6 +119,27 @@ struct ContactsView: View {
                     photoVersion += 1
                     section = .contacts
                     // A matched lead was moved into Contacts.
+                    Task { await reload() }
+                }
+            }
+            .photosPicker(isPresented: $showScreenshotPicker, selection: $screenshotItem, matching: .images)
+            .onChange(of: screenshotItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let image = UIImage(data: data) {
+                        screenshot = Screenshot(image: image)
+                    } else {
+                        errorMessage = "Couldn't open that image."
+                    }
+                    screenshotItem = nil
+                }
+            }
+            .fullScreenCover(item: $screenshot) { shot in
+                ContactScanFlowView(source: .screenshot(shot.image)) { saved in
+                    upsert(saved)
+                    photoVersion += 1
+                    section = .contacts
                     Task { await reload() }
                 }
             }
@@ -157,7 +202,7 @@ struct ContactsView: View {
     private var contactsList: some View {
         if contacts.isEmpty {
             emptyState("person.crop.circle.badge.plus", "No contacts yet",
-                       "Scan someone's business card or QR code, or add a contact by hand.")
+                       "Scan someone's business card or QR code, read a screenshot of their email signature, or add a contact by hand.")
         } else if filteredContacts.isEmpty, let filterTag {
             emptyState("tag", "No contacts in \(filterTag)",
                        "Open a contact and tap \(filterTag) under Categories to add it here.")
@@ -334,6 +379,9 @@ struct ContactsView: View {
 struct ContactEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AccountStore.self) private var account
+    @Environment(PlannerStore.self) private var planner
+    @State private var opportunityEditor: OpportunityEditor?
+    @State private var appointmentEditor: AppointmentEditor?
 
     @State private var contact: Contact
     /// Office, website, LinkedIn and opportunities: kept inside `notes` on
@@ -342,6 +390,9 @@ struct ContactEditSheet: View {
     /// A just-scanned card's photo. When nil, a saved contact's stored photo
     /// is shown, if it has one.
     let cardImage: UIImage?
+    /// A capture with no paper card (a signature screenshot): show the card
+    /// drawn from the fields instead, updating as they're edited.
+    let bannerPreview: Bool
     /// Set when the capture matched someone already in Contacts or Leads:
     /// `contact` is that record with the new details filled in.
     let merge: ContactMerge?
@@ -350,17 +401,21 @@ struct ContactEditSheet: View {
     /// A throw keeps the form up with the error, so nothing typed is lost.
     let onSave: (Contact) async throws -> Void
 
-    init(contact: Contact, cardImage: UIImage? = nil, merge: ContactMerge? = nil,
+    init(contact: Contact, cardImage: UIImage? = nil, bannerPreview: Bool = false,
+         merge: ContactMerge? = nil,
          onKeepSeparate: @escaping () -> Void = {},
          onSave: @escaping (Contact) async throws -> Void) {
         var contact = contact
-        // WhatsApp defaults to the mobile (no way to look a number up on WhatsApp).
-        if contact.whatsapp.trimmed.isEmpty, contact.phone.filter(\.isNumber).count >= 6 {
+        // WhatsApp defaults to the mobile (no way to look a number up on WhatsApp),
+        // never a landline.
+        if contact.whatsapp.trimmed.isEmpty, contact.phone.filter(\.isNumber).count >= 6,
+           !PhoneNumber.isLikelyLandline(contact.phone) {
             contact.whatsapp = contact.phone.trimmed
         }
         _contact = State(initialValue: contact)
         _details = State(initialValue: ContactNotes(parsing: contact.notes))
         self.cardImage = cardImage
+        self.bannerPreview = bannerPreview
         self.merge = merge
         self.onKeepSeparate = onKeepSeparate
         self.onSave = onSave
@@ -374,10 +429,31 @@ struct ContactEditSheet: View {
 
     private var photo: UIImage? { cardImage ?? storedImage }
 
+    /// The form as it stands, office/website included, for the live banner.
+    private var bannerContact: Contact {
+        var c = contact
+        c.notes = details.composed
+        return c
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                if let photo {
+                if bannerPreview {
+                    Section {
+                        ContactBannerView(contact: bannerContact)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                            )
+                            .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    } footer: {
+                        Text("Made from the screenshot. It changes as you edit and is saved as the contact's card.")
+                    }
+                } else if let photo {
                     Section {
                         CardPhotoHeader(image: photo)
                             .listRowInsets(EdgeInsets())
@@ -393,6 +469,10 @@ struct ContactEditSheet: View {
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                     }
+                }
+                if !contact.id.isEmpty {
+                    opportunitiesSection
+                    appointmentsSection
                 }
                 Section("Person") {
                     TextField("Name", text: $contact.name)
@@ -453,16 +533,23 @@ struct ContactEditSheet: View {
                     Text("Categories")
                 }
                 Section {
-                    TextField("e.g. Follow up to discuss training opportunities",
+                    TextField("Anything to remember about them",
                               text: $details.opportunities, axis: .vertical)
                         .lineLimit(3...8)
                 } header: {
-                    Text("Opportunities")
+                    Text("Notes")
                 } footer: {
                     if !details.history.isEmpty {
                         Text(details.history.joined(separator: "\n"))
                     }
                 }
+            }
+            .sheet(item: $opportunityEditor) { editor in
+                OpportunityEditSheet(task: editor.task, listen: editor.listen, fixedContact: editor.fixedContact)
+            }
+            .sheet(item: $appointmentEditor) { editor in
+                AppointmentEditSheet(appointment: editor.appointment, listen: editor.listen,
+                                     fixedContact: editor.fixedContact)
             }
             .alert("New category", isPresented: $addingTag) {
                 TextField("Name", text: $newTag)
@@ -470,6 +557,12 @@ struct ContactEditSheet: View {
                     if let tag = account.addTag(newTag), !contact.hasTag(tag) { contact.tagList.append(tag) }
                 }
                 Button("Cancel", role: .cancel) {}
+            }
+            .task {
+                if !contact.id.isEmpty {
+                    planner.remember(contact)
+                    if planner.contacts.count <= 1 { await planner.reload(token: account.token) }
+                }
             }
             .task {
                 account.learnTags(from: [contact])
@@ -509,6 +602,61 @@ struct ContactEditSheet: View {
                 get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(saveError ?? "") }
+        }
+    }
+
+    /// This contact's opportunities; a tap on "Say an opportunity" opens the
+    /// form listening. Saved straight away, and listed in Planner too.
+    private var opportunitiesSection: some View {
+        Section {
+            ForEach(planner.opportunities(for: contact.id)) { task in
+                OpportunityRow(task: task) {
+                    Task {
+                        guard let token = account.token else { return }
+                        try? await planner.toggleDone(task, token: token)
+                    }
+                }
+                .onTapGesture {
+                    opportunityEditor = OpportunityEditor(task: task, listen: false, fixedContact: true)
+                }
+            }
+            Button {
+                planner.remember(contact)
+                var task = CRMTask()
+                task.contactId = contact.id
+                opportunityEditor = OpportunityEditor(task: task, listen: true, fixedContact: true)
+            } label: {
+                Label("Say an opportunity", systemImage: "mic.fill")
+                    .font(.body.weight(.semibold))
+            }
+        } header: {
+            Text("Opportunities")
+        } footer: {
+            Text("Tap and speak, e.g. “Explore Copilot training and projects, high priority”. Also in Planner.")
+        }
+    }
+
+    /// Appointments with this contact, and "Set an appointment" by voice.
+    private var appointmentsSection: some View {
+        Section {
+            ForEach(planner.appointments(for: contact)) { appt in
+                AppointmentRow(appointment: appt, contactName: contact.displayName)
+                    .onTapGesture {
+                        appointmentEditor = AppointmentEditor(appointment: appt, listen: false, fixedContact: true)
+                    }
+            }
+            Button {
+                planner.remember(contact)
+                appointmentEditor = AppointmentEditor(appointment: AppointmentEditSheet.newAppointment(with: contact),
+                                                      listen: true, fixedContact: true)
+            } label: {
+                Label("Set an appointment", systemImage: "calendar.badge.plus")
+                    .font(.body.weight(.semibold))
+            }
+        } header: {
+            Text("Appointments")
+        } footer: {
+            Text("Tap and say when, e.g. “Next Tuesday at 3pm for an hour about Copilot training”.")
         }
     }
 

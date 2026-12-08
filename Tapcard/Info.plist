@@ -39,8 +39,12 @@
 	<string>Allow camera access to scan business cards.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to securely unlock your Tapcard account on this device.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Tapcard listens when you tap the mic, so you can say an opportunity or appointment instead of typing.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow photo access to import a business card image.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Tapcard turns what you say into opportunities and appointments, on your iPhone.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>

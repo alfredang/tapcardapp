@@ -6,6 +6,8 @@ struct RootView: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.scenePhase) private var scenePhase
     @State private var unlockError: String?
+    @State private var tab = 0
+    @Environment(VoiceLaunch.self) private var voiceLaunch
 
     var body: some View {
         Group {
@@ -31,19 +33,22 @@ struct RootView: View {
                     .buttonStyle(OutlineButtonStyle())
             }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).tapcardBackground()
         } else if account.isSignedIn {
-            TabView {
+            TabView(selection: $tab) {
                 HomeView()
-                    .tabItem { Label("Cards", systemImage: "person.crop.rectangle.stack") }
+                    .tabItem { Label("Cards", systemImage: "person.crop.rectangle.stack") }.tag(0)
                 ContactsView()
-                    .tabItem { Label("Contacts", systemImage: "person.2") }
+                    .tabItem { Label("Contacts", systemImage: "person.2") }.tag(1)
                 PlannerView()
-                    .tabItem { Label("Planner", systemImage: "checklist") }
+                    .tabItem { Label("Planner", systemImage: "checklist") }.tag(2)
                 AnalyticsView()
-                    .tabItem { Label("Analytics", systemImage: "chart.bar.xaxis") }
+                    .tabItem { Label("Analytics", systemImage: "chart.bar.xaxis") }.tag(3)
                 // Settings opens from the gear on the Cards tab.
                 AboutView()
-                    .tabItem { Label("About", systemImage: "info.circle") }
+                    .tabItem { Label("About", systemImage: "info.circle") }.tag(4)
             }
+            // Siri / Shortcuts: "Add an opportunity in Tapcard" opens Planner listening.
+            .onChange(of: voiceLaunch.request) { _, request in if request != nil { tab = 2 } }
+            .onAppear { if voiceLaunch.request != nil { tab = 2 } }
             .task {
                 await account.refreshSession()
                 await account.refreshServerCards()

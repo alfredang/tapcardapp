@@ -82,8 +82,10 @@ final class AccountStore {
     /// contact as `pendingContact` before the error reaches the form.
     func saveContact(_ contact: Contact) async throws -> Contact {
         var contact = contact
-        // WhatsApp defaults to the mobile (no way to look a number up on WhatsApp).
-        if contact.whatsapp.trimmed.isEmpty, contact.phone.filter(\.isNumber).count >= 6 {
+        // WhatsApp defaults to the mobile (no way to look a number up on WhatsApp),
+        // never a landline.
+        if contact.whatsapp.trimmed.isEmpty, contact.phone.filter(\.isNumber).count >= 6,
+           !PhoneNumber.isLikelyLandline(contact.phone, countryCode: preferences.countryCode) {
             contact.whatsapp = contact.phone.trimmed
         }
         guard let token else {
@@ -471,10 +473,11 @@ final class AccountStore {
                       slug: c.slug ?? "", url: c.publicURL, createdAt: Date(),
                       details: c.asBusinessCard)
         }
-        // Server is the source of truth when signed in; keep local-only cards
-        // (created before sign-in) that the server doesn't know about.
+        // Server is the source of truth when signed in. Keep only cards that were
+        // never published (no slug). A published card the account doesn't list was
+        // deleted, or belongs to another account used on this phone earlier.
         let serverIds = Set(mapped.map(\.id))
-        cards = mapped + cards.filter { !serverIds.contains($0.id) }
+        cards = mapped + cards.filter { !serverIds.contains($0.id) && $0.slug.isEmpty }
         persist()
     }
 

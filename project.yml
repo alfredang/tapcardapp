@@ -50,6 +50,8 @@ targets:
         NSFaceIDUsageDescription: "Use Face ID to securely unlock your Tapcard account on this device."
         NSCameraUsageDescription: "Allow camera access to scan business cards."
         NSPhotoLibraryUsageDescription: "Allow photo access to import a business card image."
+        NSMicrophoneUsageDescription: "Tapcard listens when you tap the mic, so you can say an opportunity or appointment instead of typing."
+        NSSpeechRecognitionUsageDescription: "Tapcard turns what you say into opportunities and appointments, on your iPhone."
         # Google sign-in: the SDK reads the client ID from here, and the reversed
         # client ID is the URL scheme it uses to receive the callback. Both are
         # public identifiers, not secrets. Keep in sync with GoogleAuthService.

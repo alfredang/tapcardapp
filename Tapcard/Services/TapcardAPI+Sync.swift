@@ -408,23 +408,23 @@ extension TapcardAPI {
         return try decode(TasksWire.self, from: data).tasks ?? []
     }
 
-    static func createTask(token: String, title: String, type: String, dueAt: String?) async throws -> CRMTask {
-        var body: [String: Any] = ["title": title.trimmed, "type": type]
-        if let dueAt, !dueAt.isEmpty { body["dueAt"] = dueAt }
-        let data = try await request("POST", "/api/mobile/tasks", token: token, body: body)
-        guard let task = try decode(TaskWire.self, from: data).task else { throw APIError.invalidResponse }
-        return task
+    /// Create or update one opportunity. `task.id` empty = create.
+    static func saveTask(token: String, _ task: CRMTask) async throws -> CRMTask {
+        let body: [String: Any] = [
+            "title": task.title.trimmed, "type": task.type, "status": task.status,
+            "priority": task.priority, "tags": task.tags,
+            "dueAt": task.dueAt.map { $0 as Any } ?? NSNull(),
+            "contactId": task.contactId.map { $0 as Any } ?? NSNull(),
+        ]
+        let data = task.id.isEmpty
+            ? try await request("POST", "/api/mobile/tasks", token: token, body: body)
+            : try await request("PATCH", "/api/mobile/tasks/\(task.id)", token: token, body: body)
+        guard let saved = try decode(TaskWire.self, from: data).task else { throw APIError.invalidResponse }
+        return saved
     }
 
     static func setTaskStatus(token: String, id: String, status: String) async throws -> CRMTask {
         let data = try await request("PATCH", "/api/mobile/tasks/\(id)", token: token, body: ["status": status])
-        guard let task = try decode(TaskWire.self, from: data).task else { throw APIError.invalidResponse }
-        return task
-    }
-
-    static func updateTask(token: String, id: String, title: String, type: String, dueAt: String?) async throws -> CRMTask {
-        let body: [String: Any] = ["title": title.trimmed, "type": type, "dueAt": dueAt as Any]
-        let data = try await request("PATCH", "/api/mobile/tasks/\(id)", token: token, body: body)
         guard let task = try decode(TaskWire.self, from: data).task else { throw APIError.invalidResponse }
         return task
     }
@@ -438,11 +438,12 @@ extension TapcardAPI {
     private struct AppointmentsWire: Codable { let appointments: [Appointment]? }
     private struct AppointmentWire: Codable { let appointment: Appointment? }
 
-    private static func appointmentBody(name: String, email: String?, startAt: String,
-                                        endAt: String, notes: String?) -> [String: Any] {
-        var body: [String: Any] = ["name": name.trimmed, "startAt": startAt, "endAt": endAt]
-        if let email, !email.trimmed.isEmpty { body["email"] = email.trimmed }
-        if let notes, !notes.trimmed.isEmpty { body["notes"] = notes.trimmed }
+    private static func appointmentBody(_ appt: Appointment) -> [String: Any] {
+        var body: [String: Any] = ["name": appt.name.trimmed, "startAt": appt.startAt, "endAt": appt.endAt,
+                                   "status": appt.status,
+                                   "contactId": appt.contactId.map { $0 as Any } ?? NSNull()]
+        body["email"] = appt.email?.trimmed ?? ""
+        body["notes"] = appt.notes?.trimmed ?? ""
         return body
     }
 
@@ -451,20 +452,13 @@ extension TapcardAPI {
         return try decode(AppointmentsWire.self, from: data).appointments ?? []
     }
 
-    static func createAppointment(token: String, name: String, email: String?, startAt: String,
-                                  endAt: String, notes: String?) async throws -> Appointment {
-        let data = try await request("POST", "/api/mobile/appointments", token: token,
-                                     body: appointmentBody(name: name, email: email, startAt: startAt, endAt: endAt, notes: notes))
-        guard let appt = try decode(AppointmentWire.self, from: data).appointment else { throw APIError.invalidResponse }
-        return appt
-    }
-
-    static func updateAppointment(token: String, id: String, name: String, email: String?,
-                                  startAt: String, endAt: String, notes: String?) async throws -> Appointment {
-        let data = try await request("PATCH", "/api/mobile/appointments/\(id)", token: token,
-                                     body: appointmentBody(name: name, email: email, startAt: startAt, endAt: endAt, notes: notes))
-        guard let appt = try decode(AppointmentWire.self, from: data).appointment else { throw APIError.invalidResponse }
-        return appt
+    /// Create or update one appointment. `appt.id` empty = create.
+    static func saveAppointment(token: String, _ appt: Appointment) async throws -> Appointment {
+        let data = appt.id.isEmpty
+            ? try await request("POST", "/api/mobile/appointments", token: token, body: appointmentBody(appt))
+            : try await request("PATCH", "/api/mobile/appointments/\(appt.id)", token: token, body: appointmentBody(appt))
+        guard let saved = try decode(AppointmentWire.self, from: data).appointment else { throw APIError.invalidResponse }
+        return saved
     }
 
     static func deleteAppointment(token: String, id: String) async throws {

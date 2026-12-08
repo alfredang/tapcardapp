@@ -68,8 +68,9 @@ extension BusinessCard {
     }
 }
 
-/// A to-do — the iOS twin of the web CRM's Task model, synced to the backend.
-/// Named `CRMTask` to avoid clashing with Swift Concurrency's `Task`.
+/// An opportunity (the web CRM's Task model, synced to the backend): what
+/// to pursue with a contact, with a priority and tags. Named `CRMTask` to
+/// avoid clashing with Swift Concurrency's `Task`.
 struct CRMTask: Codable, Identifiable, Equatable, Sendable {
     var id: String = ""
     var title: String = ""
@@ -77,9 +78,25 @@ struct CRMTask: Codable, Identifiable, Equatable, Sendable {
     var status: String = "TODO"     // TODO | IN_PROGRESS | DONE
     var dueAt: String?
     var contactId: String?
+    var priority: String = "MEDIUM" // LOW | MEDIUM | HIGH
+    /// Comma-separated, like a contact's categories.
+    var tags: String = ""
     var createdAt: String = ""
 
     var isDone: Bool { status == "DONE" }
+
+    static let priorities = ["HIGH", "MEDIUM", "LOW"]
+    static func priorityLabel(_ priority: String) -> String { priority.lowercased().capitalizedFirst }
+    /// High first.
+    var priorityRank: Int { Self.priorities.firstIndex(of: priority) ?? 1 }
+
+    var tagList: [String] {
+        get { ContactTags.parse(tags) }
+        set { tags = ContactTags.join(newValue) }
+    }
+
+    /// Topics offered for an opportunity before any are in use.
+    static let defaultTags = ["Training", "Project", "Proposal", "Consulting", "Partnership"]
 
     static let types = ["FOLLOW_UP", "REMINDER", "MEETING"]
 
@@ -92,9 +109,27 @@ struct CRMTask: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+extension CRMTask {
+    // Tolerant: a server without priority/tags yet still decodes.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? "FOLLOW_UP"
+        status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? "TODO"
+        dueAt = try? c.decodeIfPresent(String.self, forKey: .dueAt)
+        contactId = try? c.decodeIfPresent(String.self, forKey: .contactId)
+        priority = (try? c.decodeIfPresent(String.self, forKey: .priority)) ?? "MEDIUM"
+        tags = (try? c.decodeIfPresent(String.self, forKey: .tags)) ?? ""
+        createdAt = (try? c.decodeIfPresent(String.self, forKey: .createdAt)) ?? ""
+    }
+}
+
 /// A calendar appointment / booking — the iOS twin of the web CRM's model.
 struct Appointment: Codable, Identifiable, Equatable, Sendable {
     var id: String = ""
+    /// The contact it's with, when booked from the app.
+    var contactId: String?
     var name: String = ""
     var email: String?
     var startAt: String = ""  // ISO-8601 instant

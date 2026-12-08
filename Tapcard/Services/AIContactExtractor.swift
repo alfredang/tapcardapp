@@ -37,8 +37,30 @@ enum AIContactExtractor {
         SystemLanguageModel.default.availability == .available
     }
 
-    static func extract(fromLines lines: [String]) async throws -> ExtractedContact {
-        let session = LanguageModelSession(instructions: """
+    /// - Parameter signature: the lines are an email signature from a
+    ///   screenshot rather than a printed card.
+    static func extract(fromLines lines: [String], signature: Bool = false) async throws -> ExtractedContact {
+        let session = LanguageModelSession(instructions: signature ? signatureInstructions : cardInstructions)
+        let prompt = (signature ? "Email signature text:\n" : "Business card text:\n") + lines.joined(separator: "\n")
+        let response = try await session.respond(to: prompt, generating: ExtractedContact.self)
+        return response.content
+    }
+
+    private static let signatureInstructions = """
+        You extract the SENDER's contact fields from the signature block of an \
+        email, read by OCR from a screenshot. Ignore any message text, greeting, \
+        sign-off, the recipient, legal disclaimers, social-network labels \
+        (Facebook, Instagram) and slogans. The signature usually starts with the \
+        sender's name, then their job title (which may include a department), \
+        then the organisation. Example: "Natalie Oh" / "Senior Executive, \
+        Community Training Institute" / "KWONG WAI SHIU HOSPITAL" gives fullName \
+        "Natalie Oh", jobTitle "Senior Executive, Community Training Institute", \
+        company "KWONG WAI SHIU HOSPITAL". A number labelled DID or Direct is the \
+        officePhone; mobile only when it is labelled M, Mobile, HP or Cell. Copy \
+        values verbatim from the text; leave a field empty when it is absent.
+        """
+
+    private static let cardInstructions = """
             You extract contact fields from business-card text produced by OCR. \
             The lines may be out of order and mixed with slogans, certification \
             lists and other noise. Distinguish carefully between the PERSON \
@@ -50,11 +72,7 @@ enum AIContactExtractor {
             Ang", company "Tertiary Infotech Pte Ltd", jobTitle "Managing \
             Director". Copy values verbatim from the text; leave a field \
             empty when the card does not contain it.
-            """)
-        let prompt = "Business card text:\n" + lines.joined(separator: "\n")
-        let response = try await session.respond(to: prompt, generating: ExtractedContact.self)
-        return response.content
-    }
+            """
 }
 
 @available(iOS 26.0, *)
