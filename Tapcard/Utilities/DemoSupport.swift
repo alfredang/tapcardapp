@@ -40,6 +40,12 @@ enum DemoSupport {
         }
     }
 
+    /// The camera "takes" a sample page instead of opening (the simulator has
+    /// no camera), so a test can reach the crop screen after the shot.
+    static var fakeCapture: Bool {
+        ProcessInfo.processInfo.environment["TAPCARD_DEMO_CAPTURE"] == "1"
+    }
+
     static var demoCard: BusinessCard {
         var c = BusinessCard()
         c.fullName = "Jordan Avery"

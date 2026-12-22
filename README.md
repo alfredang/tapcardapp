@@ -52,6 +52,9 @@ synced with the web CRM. The Contacts tab's camera menu (beside the QR scan) has
 business card**, **Photo of an email signature**, **Latest screenshot**, **Screenshot from
 Photos** and **Paste a screenshot**. A screenshot taken in the last few minutes is offered at
 the top of the list ("You just took a screenshot — Add").
+- **Crop before it's read** — after any camera shot (card, signature, "Update from a photo"),
+  drag the frame's corners to keep just the contact details, **Crop** to zoom in, **Rotate** a
+  photo taken with the phone sideways, **Undo**, or **Retake**; **Use photo** applies the frame.
 - **Update a contact from a photo or screenshot** — on a contact, take a photo or pick a
   screenshot and what's new (an email from an email header, a new phone…) is filled in for
   you to check and Save; a short or partial number never replaces a saved one.
@@ -142,7 +145,7 @@ App/          TapcardApp.swift — @main, injects AccountStore, PlannerStore;
               VoiceIntents (Siri shortcuts → VoiceLaunch)
 Models/       BusinessCard (scanned/edited fields), CardTheme, PublishedCard,
               CRM (Contact, CRMTask = opportunity, Appointment)
-Services/     CardScannerService (single-shot camera), OCRService (Vision), ContactParser,
+Services/     CardScannerService (single-shot camera + crop/rotate confirm), OCRService (Vision), ContactParser,
               AIContactExtractor (Apple Intelligence), SignatureReader (screenshots),
               SpeechRecognizer, VoiceCommandParser (+ ContactResolver, VoiceAI),
               TapcardAPI (backend onboarding), KeychainStore
@@ -150,7 +153,7 @@ ViewModels/   ScanViewModel (scan→review→publish, shared card reader), Accou
               PlannerStore (opportunities + appointments)  (@MainActor @Observable)
 Views/        Home, ScanFlow, ReviewCard, CardResult, SavedCardDetail, Settings (gear),
               Contacts + ContactScanFlow, Planner, Analytics, About;
-              Components/ (ContactBanner, VoiceInput, …)
+              Components/ (ContactBanner, PhotoCropView, VoiceInput, …)
 Utilities/    Constants (backend URL), QRGenerator (+ Color hex), DemoSupport
 Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
 ```

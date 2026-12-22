@@ -106,19 +106,53 @@ struct CardScannerView: View {
 
     // ─── One-shot confirm ───────────────────────────────────────────────────
 
-    private func confirmView(_ image: UIImage) -> some View {
-        VStack(spacing: 0) {
-            Spacer()
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    /// The photo as edited (cropped, turned); nil = as taken.
+    @State private var edited: UIImage?
+    /// The crop frame on the shown photo, unit coordinates.
+    @State private var crop: CGRect = .unit
+
+    /// What "Use photo" sends: the shown photo with the frame applied.
+    private func finalImage(_ shown: UIImage) -> UIImage {
+        shown.cropped(toUnit: crop)
+    }
+
+    private func confirmView(_ captured: UIImage) -> some View {
+        let shown = edited ?? captured
+        return VStack(spacing: 0) {
+            Text(crop.isWholeUnit
+                 ? "Drag the corners to keep just the contact details"
+                 : "Tap Crop to zoom in, or Use photo")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(.top, 20)
                 .padding(.horizontal, 24)
-                .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
-            Spacer()
+
+            PhotoCropView(image: shown, crop: $crop)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack(spacing: 28) {
+                editButton("Rotate", systemImage: "rotate.left") {
+                    edited = finalImage(shown).rotatedCounterclockwise()
+                    crop = .unit
+                }
+                editButton("Crop", systemImage: "crop", enabled: !crop.isWholeUnit) {
+                    edited = finalImage(shown)
+                    crop = .unit
+                }
+                editButton("Undo", systemImage: "arrow.uturn.backward",
+                           enabled: edited != nil || !crop.isWholeUnit) {
+                    edited = nil
+                    crop = .unit
+                }
+            }
+            .padding(.bottom, 18)
 
             HStack(spacing: 12) {
                 Button {
+                    edited = nil
+                    crop = .unit
                     model.retake()
                 } label: {
                     Text("Retake")
@@ -130,7 +164,7 @@ struct CardScannerView: View {
                 }
 
                 Button {
-                    onScan(image)
+                    onScan(finalImage(shown))
                 } label: {
                     Text("Use photo")
                         .font(.headline)
@@ -143,6 +177,23 @@ struct CardScannerView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 36)
         }
+    }
+
+    private func editButton(_ title: String, systemImage: String, enabled: Bool = true,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 44, height: 36)
+                Text(title).font(.caption.weight(.medium))
+            }
+            .foregroundStyle(.white)
+            .opacity(enabled ? 1 : 0.35)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(title)
     }
 
     // ─── Camera unavailable (simulator, permission denied) ──────────────────
@@ -193,6 +244,10 @@ final class CardScannerModel {
 
     func start(autoCapture: Bool = true) async {
         controller.autoCapture = autoCapture
+        if DemoSupport.fakeCapture {
+            captured = Self.samplePage()
+            return
+        }
         let granted = await AVCaptureDevice.requestAccess(for: .video)
         guard granted else {
             unavailable = true
@@ -226,6 +281,32 @@ final class CardScannerModel {
     }
 
     func captureNow() { controller.captureNow() }
+
+    /// A printed order page with a contact block, for `DemoSupport.fakeCapture`.
+    private static func samplePage() -> UIImage {
+        let size = CGSize(width: 900, height: 1200)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            UIColor.white.setFill()
+            UIRectFill(CGRect(origin: .zero, size: size))
+            func line(_ text: String, _ y: CGFloat, bold: Bool = false) {
+                (text as NSString).draw(at: CGPoint(x: 60, y: y), withAttributes: [
+                    .font: UIFont.systemFont(ofSize: 30, weight: bold ? .bold : .regular),
+                    .foregroundColor: UIColor.black,
+                ])
+            }
+            line("Your Order #10042", 60, bold: true)
+            line("Item: AI Powered Quantitative Trading", 140)
+            line("Course Date: 12/13 Dec 2026", 190)
+            line("Billing Information:", 420, bold: true)
+            line("Jordan Avery", 480)
+            line("71 Ayer Rajah Crescent", 530)
+            line("Singapore 139951", 580)
+            line("T: 9123 4567", 630)
+            line("Payment Method: PayNow", 900, bold: true)
+        }
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -416,10 +497,10 @@ extension CardCaptureController: AVCapturePhotoCaptureDelegate {
     /// VisionKit's post-shot perspective correction. Falls back to the full
     /// frame when detection on the still fails.
     private func corrected(_ image: UIImage) -> UIImage {
-        // Normalize EXIF orientation into the bitmap first.
-        let upright = UIGraphicsImageRenderer(size: image.size).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: image.size))
-        }
+        // Normalize EXIF orientation into the bitmap first, at the photo's
+        // own pixel size (the default renderer format would draw at the
+        // screen's 3x: a 12 MP photo became a ~110 MP bitmap).
+        let upright = image.normalizedUp()
         guard autoCapture, let cgImage = upright.cgImage else { return upright }
 
         let request = VNDetectDocumentSegmentationRequest()

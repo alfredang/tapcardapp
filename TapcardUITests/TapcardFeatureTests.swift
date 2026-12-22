@@ -96,6 +96,48 @@ final class TapcardFeatureTests: XCTestCase {
         XCTAssertTrue(app.buttons["Photo of an email signature"].exists)
         XCTAssertTrue(app.buttons["Latest screenshot"].exists)
     }
+    /// After a photo of a signature or page, drag the frame in to keep just
+    /// the contact details; Crop zooms in, Undo goes back to the whole photo.
+    @MainActor
+    func testCropPhotoBeforeReading() {
+        let app = XCUIApplication()
+        app.launchEnvironment["TAPCARD_DEMO"] = "1"
+        app.launchEnvironment["TAPCARD_DEMO_CAPTURE"] = "1"
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Jordan Avery"].firstMatch.waitForExistence(timeout:10))
+        app.buttons["Scan a business card"].firstMatch.tap()
+        let signature = app.buttons["Someone else's — photo of an email signature"]
+        XCTAssertTrue(signature.waitForExistence(timeout:5))
+        signature.tap()
+
+        let topLeft = app.otherElements["crop.topLeft"]
+        let bottomRight = app.otherElements["crop.bottomRight"]
+        XCTAssertTrue(topLeft.waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["Use photo"].exists)
+        XCTAssertFalse(app.buttons["Crop"].isEnabled, "nothing to crop yet")
+        capture(app, name: "Crop frame whole photo")
+
+        // Frame the billing block (a third of the way down the page).
+        let page = app.otherElements["photoCrop"]
+        let start = topLeft.frame
+        topLeft.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)))
+        bottomRight.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.58)))
+        XCTAssertGreaterThan(topLeft.frame.minY, start.minY + 50, "the frame moved in")
+        XCTAssertTrue(app.buttons["Crop"].isEnabled)
+        capture(app, name: "Crop frame on contact details")
+
+        app.buttons["Crop"].tap()
+        XCTAssertFalse(app.buttons["Crop"].isEnabled, "the frame is reset to the zoomed photo")
+        capture(app, name: "Cropped to contact details")
+
+        app.buttons["Rotate"].tap()
+        capture(app, name: "Cropped and rotated")
+        app.buttons["Undo"].tap()
+        XCTAssertFalse(app.buttons["Undo"].isEnabled)
+    }
+
     @MainActor
     func testSettingsDesignAndSharingPreferences() {
         let app = XCUIApplication()

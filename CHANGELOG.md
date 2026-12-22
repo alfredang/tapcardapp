@@ -3,6 +3,24 @@
 All notable changes to Tapcard (iOS) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
+## [1.8.2] — 2026-12-23 · build 24
+
+### What's new
+- Crop a photo before it's read: drag the frame's corners to keep just the contact details, then Crop to zoom in or Use photo.
+- Rotate a photo taken with the phone sideways, Undo to go back, or Retake.
+- Works when scanning a business card, photographing an email signature, and updating a contact from a photo.
+
+### Added
+- **Crop and rotate a photo before it's read**: after the shot, drag the frame's
+  corners or edges to keep just the contact details (e.g. the billing block of an
+  order page), then Crop to zoom in, or Use photo straight away. Rotate turns a photo
+  taken with the phone sideways; Undo goes back to the photo as taken. On every
+  camera capture: business cards, email signatures, and "Update from a photo".
+
+### Fixed
+- A captured photo is no longer redrawn at the screen's 3× scale (a 12 MP photo
+  became a ~110 MP bitmap in memory).
+
 ## [1.8.0] — 2026-12-08 · build 23
 
 ### Added

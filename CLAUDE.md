@@ -122,6 +122,11 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   `VoiceCommandParser` (FoundationModels `VoiceAI` + rules; dates via `NSDataDetector`,
   names via `ContactResolver`). Siri shortcuts in `App/VoiceIntents.swift` set
   `VoiceLaunch.request`; RootView switches to Planner, which opens the form listening.
+- **Crop before reading**: the scanner's confirm screen (`CardScannerView.confirmView`) shows
+  `PhotoCropView` (unit-space crop frame, 8 handles) with Rotate (counter-clockwise) / Crop /
+  Undo; "Use photo" applies any pending frame (`UIImage.cropped(toUnit:)`). Image edits use
+  `normalizedUp()` (scale 1, never the screen's 3×). `TAPCARD_DEMO_CAPTURE=1` makes the
+  camera "take" a sample page so UI tests reach this screen.
 - **Simulator has no camera** → the review screen also supports manual entry ("Enter details
   manually") so the flow is testable without a camera.
 
@@ -132,6 +137,13 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   Load with `set -a; source .env; set +a`.
 - Submission workflow + scripts: `.claude/skills/app-store-submission/` (asc_submit.py).
   App creation, App Privacy, and age rating are web-UI-only (API forbids them).
+- **Signing (since 1.8.2, 23 Dec 2026)**: the old distribution key is in a keychain that no
+  longer opens, so a plain Release archive fails ("profile v3 doesn't include signing
+  certificate"). Archive with `CODE_SIGNING_ALLOWED=NO`, ad-hoc sign the archived app with its
+  real entitlements (application-identifier, team-identifier, applesignin, get-task-allow false),
+  set the archive's `ApplicationProperties:Team`, then export with `ExportOptions.plist`
+  (API certificate F898BZM6LL by SHA-1 in `tia-signing.keychain-db`, profile "Tapcard App Store v4").
+  Steps: `~/.claude/skills/asc-api-submit/reference/lessons_log.md` (2026-12-16).
 - Pre-flight: bump `CURRENT_PROJECT_VERSION` in `project.yml`, flat 1024 icon (no alpha),
   `ITSAppUsesNonExemptEncryption=false`, `PrivacyInfo.xcprivacy` present, `NSCameraUsageDescription`.
 
