@@ -40,6 +40,12 @@ struct ContactLinks {
     }
 
     var isEmpty: Bool { callTargets.isEmpty && whatsapp == nil && email == nil }
+
+    /// Settings → "Save to iPhone Contacts": adds or completes the person in
+    /// the phone's Contacts (WhatsApp names chats from them).
+    func saveToPhoneContacts() async {
+        await PhoneContacts.save(contact, office: office, countryCode: countryCode)
+    }
 }
 
 /// Call · WhatsApp · Email buttons at the top of a contact. A button with
@@ -52,7 +58,10 @@ struct ContactActionBar: View {
     var body: some View {
         HStack(spacing: 12) {
             callButton
-            action("WhatsApp", "message.fill", Color(hex: "#25D366"), links.whatsapp)
+            // The person goes into the phone's Contacts first, so WhatsApp shows their name.
+            action("WhatsApp", "message.fill", Color(hex: "#25D366"), links.whatsapp) {
+                await links.saveToPhoneContacts()
+            }
             action("Email", "envelope.fill", Theme.primary, links.email)
         }
     }
@@ -77,9 +86,15 @@ struct ContactActionBar: View {
         }
     }
 
-    private func action(_ title: String, _ icon: String, _ color: Color, _ url: URL?) -> some View {
+    private func action(_ title: String, _ icon: String, _ color: Color, _ url: URL?,
+                        before: (@MainActor () async -> Void)? = nil) -> some View {
         Button {
-            if let url { openURL(url) }
+            guard let url else { return }
+            if let before {
+                Task { await before(); openURL(url) }
+            } else {
+                openURL(url)
+            }
         } label: {
             tile(title, icon, color, enabled: url != nil)
         }
@@ -115,7 +130,12 @@ extension View {
                 Link(destination: target.url) { Label("Call \(target.label.lowercased())", systemImage: "phone") }
             }
             if let url = links.whatsapp {
-                Link(destination: url) { Label("Chat on WhatsApp", systemImage: "message") }
+                Button {
+                    Task {
+                        await links.saveToPhoneContacts()
+                        await UIApplication.shared.open(url)
+                    }
+                } label: { Label("Chat on WhatsApp", systemImage: "message") }
             }
             if let url = links.email {
                 Link(destination: url) { Label("Send email", systemImage: "envelope") }

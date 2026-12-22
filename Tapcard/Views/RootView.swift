@@ -53,6 +53,7 @@ struct RootView: View {
                 await account.refreshSession()
                 await account.refreshServerCards()
                 await account.refreshPreferences()
+                await account.syncPhoneContacts()
             }
             // A contact whose save hit an expired session, back after sign-in.
             // Its card photo, if it was scanned, goes with it.

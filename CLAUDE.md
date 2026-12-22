@@ -32,7 +32,7 @@ xcodebuild -project Tapcard.xcodeproj -scheme Tapcard \
 ```
 App/          TapcardApp.swift — @main, injects AccountStore
 Models/       BusinessCard (scanned/edited fields), CardTheme, PublishedCard
-Services/     CardScannerService (VisionKit), OCRService (Vision), ContactParser,
+Services/     CardScannerService (VisionKit), OCRService (Vision), ContactParser, PhoneContacts,
               TapcardAPI (backend onboarding), KeychainStore
 ViewModels/   ScanViewModel (scan→review→publish), AccountStore  (@MainActor @Observable)
 Views/        Home, ScanFlow, ReviewCard, CardResult, SavedCardDetail, Settings (gear on
@@ -127,6 +127,12 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   Undo; "Use photo" applies any pending frame (`UIImage.cropped(toUnit:)`). Image edits use
   `normalizedUp()` (scale 1, never the screen's 3×). `TAPCARD_DEMO_CAPTURE=1` makes the
   camera "take" a sample page so UI tests reach this screen.
+- **Phone contacts** (1.8.3): `PhoneContacts` copies contacts into the iPhone's Contacts (WhatsApp
+  has no add-contact API; it names chats from the address book). Runs on `AccountStore.saveContact`,
+  on WhatsApp taps (`ContactLinks.saveToPhoneContacts`), at launch (`syncPhoneContacts`) and after
+  Contacts loads (`saveAll` skips ids already in `tapcard.phoneContactIDs`, so a deletion sticks).
+  Writes go through one actor; only missing fields are added, never notes (needs an entitlement).
+  Setting `tapcard.saveToPhoneContacts`, default on. Android twin: `util/PhoneContacts.kt`.
 - **Simulator has no camera** → the review screen also supports manual entry ("Enter details
   manually") so the flow is testable without a camera.
 

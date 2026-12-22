@@ -3,6 +3,20 @@
 All notable changes to Tapcard (iOS) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
+## [1.8.3] — 2026-12-23 · build 25
+
+### What's new
+- People you save in Tapcard are added to your iPhone Contacts, so WhatsApp, Phone and Messages show their names.
+- Tapping WhatsApp on a contact adds them first. Your existing Tapcard contacts are added too, and anyone already in your Contacts only gets the missing details.
+- Turn it off, or add everyone again, in Settings > Contacts.
+- Crop a photo before it's read: drag the frame's corners to keep just the contact details, then Crop to zoom in. Rotate a sideways photo, Undo, or Retake.
+
+### App Store submission
+- 1.8.2 (24) never reached users: its review was cancelled and the version renamed 1.8.3 with build 25, so this release carries both.
+
+### Added
+- `PhoneContacts` (Contacts framework): on save (`AccountStore.saveContact`), on WhatsApp taps, at launch and after the contacts list loads (`saveAll`, skips contacts copied before). Matches by the stored Tapcard id → contact identifier, then phone, then email; `NSContactsUsageDescription`.
+
 ## [1.8.2] — 2026-12-23 · build 24
 
 ### What's new

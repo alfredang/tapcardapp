@@ -329,6 +329,9 @@ struct ContactsView: View {
         if let fetched = await c {
             contacts = fetched
             account.learnTags(from: fetched)
+            // Anyone not yet in the iPhone's Contacts (made on the web, Android…).
+            let countryCode = account.preferences.countryCode
+            Task { await PhoneContacts.saveAll(fetched, countryCode: countryCode) }
         }
         if let fetched = await l { leads = fetched }
         isLoading = false

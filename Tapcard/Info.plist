@@ -37,6 +37,8 @@
 	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Allow camera access to scan business cards.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Tapcard adds the people you save to your iPhone Contacts, so their names show in WhatsApp, Phone and Messages.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to securely unlock your Tapcard account on this device.</string>
 	<key>NSMicrophoneUsageDescription</key>

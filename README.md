@@ -52,6 +52,9 @@ synced with the web CRM. The Contacts tab's camera menu (beside the QR scan) has
 business card**, **Photo of an email signature**, **Latest screenshot**, **Screenshot from
 Photos** and **Paste a screenshot**. A screenshot taken in the last few minutes is offered at
 the top of the list ("You just took a screenshot — Add").
+- **Saved to iPhone Contacts**: everyone you save in Tapcard (and every existing contact) is added to
+  your iPhone Contacts, so WhatsApp, Phone and Messages show their names. Tapping WhatsApp adds the person
+  first. Someone already there only gets the missing details. Settings → Contacts turns it off or adds everyone again.
 - **Crop before it's read** — after any camera shot (card, signature, "Update from a photo"),
   drag the frame's corners to keep just the contact details, **Crop** to zoom in, **Rotate** a
   photo taken with the phone sideways, **Undo**, or **Retake**; **Use photo** applies the frame.
@@ -145,7 +148,7 @@ App/          TapcardApp.swift — @main, injects AccountStore, PlannerStore;
               VoiceIntents (Siri shortcuts → VoiceLaunch)
 Models/       BusinessCard (scanned/edited fields), CardTheme, PublishedCard,
               CRM (Contact, CRMTask = opportunity, Appointment)
-Services/     CardScannerService (single-shot camera + crop/rotate confirm), OCRService (Vision), ContactParser,
+Services/     CardScannerService (single-shot camera + crop/rotate confirm), OCRService (Vision), ContactParser, PhoneContacts (iPhone Contacts),
               AIContactExtractor (Apple Intelligence), SignatureReader (screenshots),
               SpeechRecognizer, VoiceCommandParser (+ ContactResolver, VoiceAI),
               TapcardAPI (backend onboarding), KeychainStore

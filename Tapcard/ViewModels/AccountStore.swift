@@ -96,6 +96,9 @@ final class AccountStore {
             let saved = contact.id.isEmpty
                 ? try await TapcardAPI.createContact(token: token, contact)
                 : try await TapcardAPI.updateContact(token: token, contact)
+            // Into the iPhone's Contacts too (Settings → Save to iPhone Contacts).
+            let countryCode = preferences.countryCode
+            Task { await PhoneContacts.save(saved, countryCode: countryCode) }
             return saved
         } catch APIError.sessionExpired {
             pendingContact = contact
@@ -460,6 +463,16 @@ final class AccountStore {
         lastAccountRefresh = Date()
         await refreshServerCards()
         await refreshPreferences()
+    }
+
+    /// Every account contact into the iPhone's Contacts (those not copied
+    /// before), at launch, so it happens without opening the Contacts tab.
+    /// `everyone` re-checks people copied before (Settings → Add all now).
+    @discardableResult
+    func syncPhoneContacts(everyone: Bool = false) async -> PhoneContacts.Summary? {
+        guard let token, !DemoSupport.seedCards, PhoneContacts.isEnabled || everyone,
+              let contacts = try? await TapcardAPI.fetchContacts(token: token) else { return nil }
+        return await PhoneContacts.saveAll(contacts, countryCode: preferences.countryCode, everyone: everyone)
     }
 
     func refreshServerCards() async {

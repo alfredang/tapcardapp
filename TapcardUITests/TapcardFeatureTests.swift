@@ -164,6 +164,21 @@ final class TapcardFeatureTests: XCTestCase {
     }
 
     @MainActor
+    /// Settings → Contacts: save to iPhone Contacts (on by default) and add everyone now.
+    func testSettingsSaveToPhoneContacts() {
+        let app = XCUIApplication()
+        app.launchEnvironment["TAPCARD_DEMO"] = "1"
+        app.launch()
+        openSettings(app)
+        let toggle = app.switches["settings.saveToPhoneContacts"]
+        for _ in 0..<6 where !toggle.exists || !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1", "on by default")
+        XCTAssertTrue(app.buttons["settings.addAllContacts"].exists)
+        capture(app, name: "Settings contacts")
+    }
+
+    @MainActor
     func testSettingsDesignGridSelectsTemplate() {
         let app = XCUIApplication()
         app.launchEnvironment["TAPCARD_DEMO"] = "1"
@@ -202,10 +217,16 @@ final class TapcardFeatureTests: XCTestCase {
         app.buttons["Choose from Photos"].tap()
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout:5))
         if app.buttons["Close"].exists { app.buttons["Close"].tap() }
+        // The picker's Cancel can vanish between the check and the tap while the
+        // sheet animates away: only tap one that is there and hittable.
         for _ in 0..<3 {
-            if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+            let cancel = app.buttons["Cancel"].firstMatch
+            guard cancel.waitForExistence(timeout: 1) else { break }
+            if cancel.isHittable { cancel.tap() }
         }
-        XCTAssertFalse(app.buttons["Cancel"].exists)
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                             object: app.buttons["Cancel"].firstMatch)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
         let designs = ["Executive Lines, Corporate design", "Orbit, Modern design", "Editorial, Minimalist design", "Blueprint, Dark design", "Confetti, Creative design", "Gold Frame, Luxury design", "Ocean Waves, Ocean design", "Alpine, Forest design", "Golden Hour, Sunset design", "Petal Rings, Rose design", "Prism, Indigo design", "Flow, Teal design", "Sunburst, Amber design", "Velocity, Crimson design", "Soft Bloom, Lavender design", "Constellation, Midnight design", "Cloudscape, Sky design", "Dot Studio, Mint design", "Ribbon, Peach design", "Facet, Graphite design"]
         for name in designs {
             let button = app.buttons[name]
@@ -215,6 +236,8 @@ final class TapcardFeatureTests: XCTestCase {
                     if button.frame.maxY > app.frame.maxY - 60 { app.swipeUp() }
                     else if button.frame.minY < top + 20 { app.swipeDown() }
                     else { break }
+                } else if button.exists && button.frame.maxY < app.frame.midY {
+                    app.swipeDown()  // a swipe overshot: it's above the screen
                 } else { app.swipeUp() }
             }
             guard button.isHittable else { XCTFail("Design unavailable: " + name); return }

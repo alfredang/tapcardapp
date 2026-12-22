@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "1.8.2"
-    CURRENT_PROJECT_VERSION: "24"
+    MARKETING_VERSION: "1.8.3"
+    CURRENT_PROJECT_VERSION: "25"
     DEVELOPMENT_TEAM: "GU9WTSTX9M"   # Tertiary Infotech (paid) — same team as Tertiary Scanner / RunTrack GPS
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -49,6 +49,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSFaceIDUsageDescription: "Use Face ID to securely unlock your Tapcard account on this device."
         NSCameraUsageDescription: "Allow camera access to scan business cards."
+        NSContactsUsageDescription: "Tapcard adds the people you save to your iPhone Contacts, so their names show in WhatsApp, Phone and Messages."
         NSPhotoLibraryUsageDescription: "Allow photo access to add a contact from a business card photo or a screenshot of an email signature."
         NSMicrophoneUsageDescription: "Tapcard listens when you tap the mic, so you can say an opportunity or appointment instead of typing."
         NSSpeechRecognitionUsageDescription: "Tapcard turns what you say into opportunities and appointments, on your iPhone."

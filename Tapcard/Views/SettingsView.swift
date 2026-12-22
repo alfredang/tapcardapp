@@ -11,6 +11,27 @@ struct SettingsView: View {
     @State private var changingBiometrics = false
     @State private var preferenceError: String?
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    @AppStorage(PhoneContacts.enabledKey) private var saveToPhoneContacts = true
+    @State private var phoneContactsDenied = PhoneContacts.isDenied
+    @State private var addingAll = false
+    @State private var addAllResult: String?
+
+    private func addAllContacts(everyone: Bool) async {
+        addingAll = true
+        defer { addingAll = false }
+        let summary = await account.syncPhoneContacts(everyone: everyone)
+        phoneContactsDenied = PhoneContacts.isDenied
+        guard let summary, !summary.denied else {
+            if summary == nil, everyone { addAllResult = "Couldn't load your contacts. Check your connection and try again." }
+            return
+        }
+        guard everyone || summary.total > 0 else { return }
+        let people = summary.total == 1 ? "1 contact" : "\(summary.total) contacts"
+        addAllResult = summary.added + summary.updated == 0
+            ? (summary.total == 1 ? "Your contact is already in your iPhone Contacts."
+                                  : "All \(people) are already in your iPhone Contacts.")
+            : "Added \(summary.added) and updated \(summary.updated) of your \(people) in your iPhone Contacts."
+    }
 
     private var securityFooter: String {
         let how = account.biometricEnabled
@@ -144,6 +165,42 @@ struct SettingsView: View {
                     .pickerStyle(.menu)
                 } header: { Text("Security") }
                 footer: { Text(securityFooter) }
+            }
+
+            if account.isSignedIn {
+                Section {
+                    Toggle(isOn: $saveToPhoneContacts) {
+                        Label("Save to iPhone Contacts", systemImage: "person.crop.circle.badge.plus")
+                    }
+                    .accessibilityIdentifier("settings.saveToPhoneContacts")
+                    .onChange(of: saveToPhoneContacts) { _, on in
+                        if on { Task { await addAllContacts(everyone: false) } }
+                    }
+                    Button {
+                        Task { await addAllContacts(everyone: true) }
+                    } label: {
+                        HStack {
+                            Label("Add all contacts now", systemImage: "square.and.arrow.down.on.square")
+                            Spacer()
+                            if addingAll { ProgressView() }
+                        }
+                    }
+                    .disabled(addingAll)
+                    .accessibilityIdentifier("settings.addAllContacts")
+                    if phoneContactsDenied {
+                        Button {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        } label: {
+                            Label("Allow Contacts in Settings", systemImage: "gear")
+                        }
+                    }
+                } header: {
+                    Text("Contacts")
+                } footer: {
+                    Text(addAllResult ?? (phoneContactsDenied
+                        ? "Tapcard isn't allowed to use your Contacts. Allow it in Settings → Apps → Tapcard → Contacts."
+                        : "People you save in Tapcard are added to your iPhone Contacts, so WhatsApp, Phone and Messages show their names. Someone already there only gets the missing details."))
+                }
             }
 
             Section {
