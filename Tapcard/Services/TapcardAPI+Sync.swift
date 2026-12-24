@@ -97,7 +97,7 @@ extension TapcardAPI {
     }
 
     /// Exchanges a Google **ID token** (from the native account picker) for a
-    /// Tapcard bearer token. The backend verifies the token with Google, then
+    /// LahLah Card bearer token. The backend verifies the token with Google, then
     /// finds or creates the account and returns the same shape as login/OTP.
     static func googleSignIn(idToken: String, name: String?) async throws -> AuthResult {
         var body: [String: Any] = ["idToken": idToken]
@@ -106,7 +106,7 @@ extension TapcardAPI {
         return try authResult(from: data)
     }
 
-    /// Exchanges an Apple **identity token** for a Tapcard bearer token. `name`
+    /// Exchanges an Apple **identity token** for a LahLah Card bearer token. `name`
     /// is only ever available on the user's first authorization, so it is sent
     /// when present and omitted thereafter.
     static func appleSignIn(identityToken: String, name: String?) async throws -> AuthResult {

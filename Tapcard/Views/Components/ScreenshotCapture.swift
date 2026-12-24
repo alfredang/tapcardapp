@@ -3,7 +3,7 @@ import PhotosUI
 import Photos
 
 /// The screenshots in the photo library: the newest one, so "take a
-/// screenshot of the signature, open Tapcard" needs no picking.
+/// screenshot of the signature, open LahLah Card" needs no picking.
 @MainActor
 enum ScreenshotLibrary {
     private static let handledKey = "tapcard.handledScreenshotID"

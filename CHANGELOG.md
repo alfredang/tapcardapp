@@ -1,7 +1,18 @@
 # Changelog
 
-All notable changes to Tapcard (iOS) are documented here.
+All notable changes to LahLah Card (iOS, called Tapcard before 1.9.0) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
+
+## [1.9.0] — 2026-12-24 · build 26
+
+### What's new
+- Tapcard is now LahLah Card, with a new name and a new icon.
+- Your cards, contacts, links and sign-in stay the same. QR codes you have already shared or printed keep working.
+- For Siri, say the new name: "Add an opportunity in LahLah Card".
+
+### Changed
+- App name, icon and all in-app text. Bundle ID, domain, URL scheme and storage keys are unchanged.
+- `scripts/icon/make_icon.swift` generates the iOS, Android, Google Play and website icons.
 
 ## [1.8.3] — 2026-12-23 · build 25
 

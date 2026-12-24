@@ -2,7 +2,7 @@ import XCTest
 import Contacts
 @testable import Tapcard
 
-/// What a Tapcard contact becomes in the iPhone's Contacts, and how an
+/// What a LahLah Card contact becomes in the iPhone's Contacts, and how an
 /// existing entry is completed without losing what the user typed there.
 final class PhoneContactsTests: XCTestCase {
     private func anna() -> Contact {

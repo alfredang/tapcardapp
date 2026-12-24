@@ -73,18 +73,17 @@ struct AuthView: View {
 
     // ─── Chrome ─────────────────────────────────────────────────────────────
 
-    /// The web auth layout's brand mark: gradient tile + gradient wordmark.
+    /// The web auth layout's brand mark: app icon + gradient wordmark.
     private var logo: some View {
         HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Theme.gradientPrimary)
+            if let icon = AboutView.appIconImage {
+                Image(uiImage: icon)
+                    .resizable()
                     .frame(width: 36, height: 36)
-                Image(systemName: "sparkles")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .accessibilityHidden(true)
             }
-            GradientText(text: "Tapcard", font: .system(size: 22, weight: .bold))
+            GradientText(text: "LahLah Card", font: .system(size: 22, weight: .bold))
         }
         .padding(.top, 8)
     }

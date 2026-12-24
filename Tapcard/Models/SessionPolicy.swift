@@ -1,6 +1,6 @@
 import Foundation
 
-/// How long Tapcard stays signed in on this device before asking again
+/// How long LahLah Card stays signed in on this device before asking again
 /// (Settings → Security → Stay signed in). A device setting, not synced.
 ///
 /// When it runs out the app asks to sign in again: with Face ID when that's

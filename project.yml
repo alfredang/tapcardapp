@@ -9,8 +9,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "1.8.3"
-    CURRENT_PROJECT_VERSION: "25"
+    MARKETING_VERSION: "1.9.0"
+    CURRENT_PROJECT_VERSION: "26"
     DEVELOPMENT_TEAM: "GU9WTSTX9M"   # Tertiary Infotech (paid) — same team as Tertiary Scanner / RunTrack GPS
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -35,7 +35,7 @@ targets:
     info:
       path: Tapcard/Info.plist
       properties:
-        CFBundleDisplayName: Tapcard
+        CFBundleDisplayName: LahLah Card
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false
@@ -47,12 +47,12 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSFaceIDUsageDescription: "Use Face ID to securely unlock your Tapcard account on this device."
+        NSFaceIDUsageDescription: "Use Face ID to securely unlock your LahLah Card account on this device."
         NSCameraUsageDescription: "Allow camera access to scan business cards."
-        NSContactsUsageDescription: "Tapcard adds the people you save to your iPhone Contacts, so their names show in WhatsApp, Phone and Messages."
+        NSContactsUsageDescription: "LahLah Card adds the people you save to your iPhone Contacts, so their names show in WhatsApp, Phone and Messages."
         NSPhotoLibraryUsageDescription: "Allow photo access to add a contact from a business card photo or a screenshot of an email signature."
-        NSMicrophoneUsageDescription: "Tapcard listens when you tap the mic, so you can say an opportunity or appointment instead of typing."
-        NSSpeechRecognitionUsageDescription: "Tapcard turns what you say into opportunities and appointments, on your iPhone."
+        NSMicrophoneUsageDescription: "LahLah Card listens when you tap the mic, so you can say an opportunity or appointment instead of typing."
+        NSSpeechRecognitionUsageDescription: "LahLah Card turns what you say into opportunities and appointments, on your iPhone."
         # Google sign-in: the SDK reads the client ID from here, and the reversed
         # client ID is the URL scheme it uses to receive the callback. Both are
         # public identifiers, not secrets. Keep in sync with GoogleAuthService.

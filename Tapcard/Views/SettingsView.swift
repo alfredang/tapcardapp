@@ -38,9 +38,9 @@ struct SettingsView: View {
             ? "unlock with \(BiometricAuthService.label)"
             : "sign in again with an email code, Apple, Google or your password"
         if account.sessionDuration == .always {
-            return "Each time you open Tapcard, or come back after a minute away, you \(how)."
+            return "Each time you open LahLah Card, or come back after a minute away, you \(how)."
         }
-        return "Tapcard stays signed in for \(account.sessionDuration.label). After that you \(how)."
+        return "LahLah Card stays signed in for \(account.sessionDuration.label). After that you \(how)."
     }
 
     var body: some View {
@@ -198,8 +198,8 @@ struct SettingsView: View {
                     Text("Contacts")
                 } footer: {
                     Text(addAllResult ?? (phoneContactsDenied
-                        ? "Tapcard isn't allowed to use your Contacts. Allow it in Settings → Apps → Tapcard → Contacts."
-                        : "People you save in Tapcard are added to your iPhone Contacts, so WhatsApp, Phone and Messages show their names. Someone already there only gets the missing details."))
+                        ? "LahLah Card isn't allowed to use your Contacts. Allow it in Settings → Apps → LahLah Card → Contacts."
+                        : "People you save in LahLah Card are added to your iPhone Contacts, so WhatsApp, Phone and Messages show their names. Someone already there only gets the missing details."))
                 }
             }
 
@@ -248,7 +248,7 @@ struct SettingsView: View {
                     }
                     .disabled(isDeleting)
                 } footer: {
-                    Text("Permanently deletes your Tapcard account and published cards. This cannot be undone.")
+                    Text("Permanently deletes your LahLah Card account and published cards. This cannot be undone.")
                 }
             }
         }
@@ -257,7 +257,7 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
-            "Delete your Tapcard account?",
+            "Delete your LahLah Card account?",
             isPresented: $showDeleteConfirm,
             titleVisibility: .visible
         ) {

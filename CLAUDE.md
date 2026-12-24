@@ -4,14 +4,14 @@ Guidance for Claude Code when working in this repository.
 
 ## Project
 
-**Tapcard** — a native iOS app (Swift 6 / SwiftUI / iOS 18+, MVVM) that turns a paper
+**LahLah Card** — a native iOS app (Swift 6 / SwiftUI / iOS 18+, MVVM) that turns a paper
 business card into a shareable **digital business card**. Scan a card with VisionKit, extract
 the contact details on-device with Vision OCR, then create an account and publish a public
-card via the Tapcard backend (Next.js on Coolify) at `https://tapcard.tertiaryinfotech.com`.
+card via the LahLah Card backend (Next.js on Coolify) at `https://tapcard.tertiaryinfotech.com`.
 
-- Bundle ID: `com.tertiaryinfotech.tapcard` · App Store name: **Tapcard**
+- Bundle ID: `com.tertiaryinfotech.tapcard` · App Store name: **LahLah Card**
 - Team: `GU9WTSTX9M` (Tertiary Infotech) · App Store Connect App ID: _(set after creation)_
-- Backend repo: `../../tertiary/business-cards` (API route `POST /api/mobile/onboard`).
+- Backend repo: `~/projects/tertiary/lahlahcard` (GitHub `alfredang/lahlahcard`) (API route `POST /api/mobile/onboard`).
 
 ## Build & run
 
@@ -43,6 +43,12 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
 ```
 
 ### Conventions & gotchas
+- **Renamed from Tapcard to LahLah Card** (1.9.0, 24 Dec 2026): only what people see changed. Keep the
+  bundle/package IDs, the `tapcard.tertiaryinfotech.com` domain (printed QR codes point at it), the
+  `tapcard://` scheme, the `x-tapcard-key` header, every `tapcard.*` storage key and the Xcode target
+  name `Tapcard`: changing any of them signs people out, loses local data or breaks printed cards.
+- **App icon**: `swift scripts/icon/make_icon.swift` draws the LahLah family icon (paper, white disc,
+  ember ring, a business card) for iOS, Android, Google Play and the website. Edit the script, not the PNGs.
 - **Backend contract**: `POST /api/mobile/onboard` takes the card fields + email, finds-or-creates
   the user, publishes the card, returns `{ card: { slug, url }, isNewAccount, password? }`.
   Field names in `BusinessCard` mirror the backend's `cardSchema`.

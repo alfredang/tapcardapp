@@ -18,7 +18,7 @@ enum BiometricAuthService {
             throw APIError.server("Biometric authentication is unavailable. Enable Face ID or Touch ID in device Settings, or sign in with your account.")
         }
         try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                                         localizedReason: "Unlock your Tapcard account")
+                                         localizedReason: "Unlock your LahLah Card account")
         return context
     }
 }

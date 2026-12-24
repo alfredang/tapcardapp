@@ -247,7 +247,7 @@ struct HomeView: View {
         } catch APIError.server(let message) where message.localizedCaseInsensitiveContains("switched on") {
             photoMessage = PhotoMessage(
                 title: "LinkedIn photos aren't available yet",
-                text: "Tapcard can't read LinkedIn photos yet. Choose a photo or create one with Apple Intelligence for now.")
+                text: "LahLah Card can't read LinkedIn photos yet. Choose a photo or create one with Apple Intelligence for now.")
             return
         } catch {
             photoMessage = PhotoMessage(title: "Couldn't reach LinkedIn", text: error.localizedDescription)

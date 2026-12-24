@@ -1,10 +1,10 @@
 import Foundation
 
-/// App-wide constants. The backend base URL points at the Tapcard web app /
+/// App-wide constants. The backend base URL points at the LahLah Card web app /
 /// API deployed on Coolify; everything the app persists lands in that same
 /// Postgres database.
 enum Constants {
-    /// Production Tapcard backend (Next.js on Coolify).
+    /// Production LahLah Card backend (Next.js on Coolify).
     static let apiBaseURL = URL(string: "https://tapcard.tertiaryinfotech.com")!
 
     /// Onboarding endpoint: account-setup + digital-card creation in one call.

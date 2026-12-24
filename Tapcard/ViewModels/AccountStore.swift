@@ -174,7 +174,7 @@ final class AccountStore {
         if !biometricEnabled {
             sessionNotice = sessionDuration == .always
                 ? "Please sign in again."
-                : "Please sign in again. Tapcard keeps you signed in for \(sessionDuration.label); you can change this in Settings."
+                : "Please sign in again. LahLah Card keeps you signed in for \(sessionDuration.label); you can change this in Settings."
         }
     }
 

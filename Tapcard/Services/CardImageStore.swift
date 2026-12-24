@@ -2,7 +2,7 @@ import UIKit
 
 /// Photos of scanned business cards, one per contact (keyed by contact id).
 ///
-/// Stored with the account on the Tapcard server
+/// Stored with the account on the LahLah Card server
 /// (`/api/mobile/contacts/{id}/card-image`), so they follow the user to a new
 /// iPhone or Android phone and show on the web CRM. A copy is cached on this
 /// device for offline use. A contact's `cardImageAt` says when its photo last

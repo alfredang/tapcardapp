@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Tapcard design system — a port of the web app's `globals.css`
+/// The LahLah Card design system — a port of the web app's `globals.css`
 /// (tapcard.tertiaryinfotech.com): a violet primary, coral accent and teal
 /// highlight, in the site's light and dark palettes. Which one shows follows
 /// Settings → Appearance (System / Light / Dark).
@@ -107,7 +107,7 @@ extension View {
     }
 }
 
-/// "Tapcard" wordmark in the site's `.gradient-text` style.
+/// "LahLah Card" wordmark in the site's `.gradient-text` style.
 struct GradientText: View {
     let text: String
     var font: Font = .system(size: 40, weight: .bold, design: .rounded)

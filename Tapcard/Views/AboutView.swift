@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The About tab: what Tapcard is, its version, and a feedback box that goes
+/// The About tab: what LahLah Card is, its version, and a feedback box that goes
 /// to the Tertiary Infotech WhatsApp support line. (Settings is reached from
 /// the gear on the Cards tab.)
 struct AboutView: View {
@@ -24,7 +24,7 @@ struct AboutView: View {
                 }
 
                 Section("About") {
-                    Text("Tapcard turns any paper business card into a live digital card. Scan a card and it's read entirely on-device; review the details, pick one of 20 illustrated designs, and publish a shareable page with its own link and QR code. Edit everything right on the card, capture leads from people who view it, keep contacts, categories and follow-ups organised in the built-in planner, and watch views, taps and leads in Analytics — all from your phone.")
+                    Text("LahLah Card turns any paper business card into a live digital card. Scan a card and it's read entirely on-device; review the details, pick one of 20 illustrated designs, and publish a shareable page with its own link and QR code. Edit everything right on the card, capture leads from people who view it, keep contacts, categories and follow-ups organised in the built-in planner, and watch views, taps and leads in Analytics — all from your phone.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 4)
@@ -63,7 +63,7 @@ struct AboutView: View {
                 .frame(width: 84, height: 84)
                 .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
                 .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-            Text("Tapcard").font(.title2.bold())
+            Text("LahLah Card").font(.title2.bold())
             Text("Version \(Self.appVersion)")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -87,7 +87,7 @@ struct AboutView: View {
     }
 
     /// The installed app icon, from the bundle's icon files.
-    private static var appIconImage: UIImage? {
+    static var appIconImage: UIImage? {
         guard let icons = Bundle.main.infoDictionary?["CFBundleIcons"] as? [String: Any],
               let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
               let files = primary["CFBundleIconFiles"] as? [String],
@@ -175,11 +175,11 @@ struct AboutView: View {
         .disabled(!canSend)
     }
 
-    /// "Tapcard feedback: <title>" plus the message and the app version.
+    /// "LahLah Card feedback: <title>" plus the message and the app version.
     private var feedbackBody: String {
         let title = feedbackTitle.trimmed
-        let heading = title.isEmpty ? "Tapcard feedback" : "Tapcard feedback: \(title)"
-        return "\(heading)\n\n\(feedback.trimmed)\n\n— Tapcard iOS \(Self.appVersion)"
+        let heading = title.isEmpty ? "LahLah Card feedback" : "LahLah Card feedback: \(title)"
+        return "\(heading)\n\n\(feedback.trimmed)\n\n— LahLah Card iOS \(Self.appVersion)"
     }
 
     private var whatsAppURL: URL? {
@@ -194,8 +194,8 @@ struct AboutView: View {
         components.scheme = "mailto"
         components.path = Self.supportEmail
         components.queryItems = [
-            URLQueryItem(name: "subject", value: title.isEmpty ? "Tapcard feedback" : "Tapcard feedback: \(title)"),
-            URLQueryItem(name: "body", value: "\(feedback.trimmed)\n\n— Tapcard iOS \(Self.appVersion)"),
+            URLQueryItem(name: "subject", value: title.isEmpty ? "LahLah Card feedback" : "LahLah Card feedback: \(title)"),
+            URLQueryItem(name: "body", value: "\(feedback.trimmed)\n\n— LahLah Card iOS \(Self.appVersion)"),
         ]
         return components.url
     }

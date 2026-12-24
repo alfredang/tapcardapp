@@ -1,13 +1,13 @@
 import Contacts
 import Foundation
 
-/// Copies Tapcard contacts into the iPhone's Contacts, so the person shows
+/// Copies LahLah Card contacts into the iPhone's Contacts, so the person shows
 /// up by name in Phone, Messages and WhatsApp (WhatsApp has no API to add a
 /// contact: it names chats from the phone's address book).
 ///
 /// Runs when a contact is saved (`AccountStore.saveContact`) and when you tap
 /// WhatsApp on one, unless Settings → Contacts → "Save to iPhone Contacts" is
-/// off. Someone already in the phone (same Tapcard contact, phone number or
+/// off. Someone already in the phone (same LahLah Card contact, phone number or
 /// email) is completed, never duplicated or overwritten: only missing details
 /// are added.
 enum PhoneContacts {
@@ -96,7 +96,7 @@ enum PhoneContacts {
         var total: Int { added + updated + unchanged }
     }
 
-    /// Puts every Tapcard contact on the phone: runs at launch and after the
+    /// Puts every LahLah Card contact on the phone: runs at launch and after the
     /// contacts list loads, so contacts made on the web or Android arrive too.
     /// A contact copied before is skipped (deleting it from the phone sticks)
     /// unless `everyone` is set (Settings → "Add all contacts now").
@@ -117,7 +117,7 @@ enum PhoneContacts {
     // ─── Store access ───────────────────────────────────────────────────────
 
     struct Job: Sendable {
-        /// Tapcard contact id ("" for none).
+        /// LahLah Card contact id ("" for none).
         var id: String
         var entry: Entry
     }
@@ -128,7 +128,7 @@ enum PhoneContacts {
         static let shared = Writer()
         private static let linksKey = "tapcard.phoneContactIDs"
 
-        /// Tapcard contact id → the phone contact's identifier.
+        /// LahLah Card contact id → the phone contact's identifier.
         nonisolated static var links: [String: String] {
             UserDefaults.standard.dictionary(forKey: linksKey) as? [String: String] ?? [:]
         }
@@ -200,7 +200,7 @@ enum PhoneContacts {
     }
 
     /// The same person already in the phone: the contact saved for this
-    /// Tapcard contact before, else one with the same number, else the same email.
+    /// LahLah Card contact before, else one with the same number, else the same email.
     private static func find(_ entry: Entry, knownID: String?, in store: CNContactStore) -> CNContact? {
         if let knownID, let contact = try? store.unifiedContact(withIdentifier: knownID, keysToFetch: keys) {
             return contact

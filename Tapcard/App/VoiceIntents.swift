@@ -14,7 +14,7 @@ final class VoiceLaunch {
 
 struct AddOpportunityIntent: AppIntent {
     static let title: LocalizedStringResource = "Add an opportunity"
-    static let description = IntentDescription("Opens Tapcard listening, so you can say the opportunity.")
+    static let description = IntentDescription("Opens LahLah Card listening, so you can say the opportunity.")
     static let openAppWhenRun = true
 
     @MainActor
@@ -26,7 +26,7 @@ struct AddOpportunityIntent: AppIntent {
 
 struct SetAppointmentIntent: AppIntent {
     static let title: LocalizedStringResource = "Set an appointment"
-    static let description = IntentDescription("Opens Tapcard listening, so you can say who and when.")
+    static let description = IntentDescription("Opens LahLah Card listening, so you can say who and when.")
     static let openAppWhenRun = true
 
     @MainActor
@@ -36,7 +36,7 @@ struct SetAppointmentIntent: AppIntent {
     }
 }
 
-/// "Hey Siri, add an opportunity in Tapcard."
+/// "Hey Siri, add an opportunity in LahLah Card."
 struct TapcardShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddOpportunityIntent(),

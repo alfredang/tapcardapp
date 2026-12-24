@@ -1,6 +1,6 @@
 <div align="center">
 
-# Tapcard — iOS
+# LahLah Card — iOS
 
 [![iOS](https://img.shields.io/badge/iOS-18%2B-000000?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](https://swift.org)
@@ -10,9 +10,9 @@
 
 **Scan a paper business card → get a shareable digital card in seconds.**
 
-Point your camera at a business card. Tapcard reads it on-device with VisionKit/Vision OCR,
+Point your camera at a business card. LahLah Card reads it on-device with VisionKit/Vision OCR,
 sets up your account, and publishes a live digital card with a QR code — backed by the
-[Tapcard](https://tapcard.tertiaryinfotech.com) platform.
+[LahLah Card](https://tapcard.tertiaryinfotech.com) platform.
 
 <a href="https://apps.apple.com/us/app/tertiary-tapcard/id6780261599">
   <img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store" height="48">
@@ -24,11 +24,11 @@ sets up your account, and publishes a live digital card with a QR code — backe
 
 ## Screenshots
 
-![Tapcard screens](screenshots/hero.png)
+![LahLah Card screens](screenshots/hero.png)
 
-| Home | Review (OCR) | Card live |
+| Your card | Designs | Share by QR |
 |---|---|---|
-| ![Home](screenshots/home-cards.png) | ![Review](screenshots/review.png) | ![Result](screenshots/result.png) |
+| ![Home](screenshots/home-cards.png) | ![Designs](screenshots/designs.png) | ![Result](screenshots/result.png) |
 
 ---
 
@@ -38,7 +38,7 @@ sets up your account, and publishes a live digital card with a QR code — backe
 2. **Read** — Vision OCR extracts the text on-device; a heuristic parser sorts it into
    name, title, company, email, phone, website, address and socials.
 3. **Confirm** — you review and correct the auto-filled fields (or enter them manually).
-4. **Publish** — one tap creates your account and a published digital card via the Tapcard
+4. **Publish** — one tap creates your account and a published digital card via the LahLah Card
    backend; you get the public URL, a QR code, and login credentials saved to the Keychain.
 
 Everything scanning/OCR is **on-device**; only the card you choose to publish is sent to
@@ -52,7 +52,7 @@ synced with the web CRM. The Contacts tab's camera menu (beside the QR scan) has
 business card**, **Photo of an email signature**, **Latest screenshot**, **Screenshot from
 Photos** and **Paste a screenshot**. A screenshot taken in the last few minutes is offered at
 the top of the list ("You just took a screenshot — Add").
-- **Saved to iPhone Contacts**: everyone you save in Tapcard (and every existing contact) is added to
+- **Saved to iPhone Contacts**: everyone you save in LahLah Card (and every existing contact) is added to
   your iPhone Contacts, so WhatsApp, Phone and Messages show their names. Tapping WhatsApp adds the person
   first. Someone already there only gets the missing details. Settings → Contacts turns it off or adds everyone again.
 - **Crop before it's read** — after any camera shot (card, signature, "Update from a photo"),
@@ -71,7 +71,7 @@ the top of the list ("You just took a screenshot — Add").
 - **The sender's email from the email header** — capture the header (Gmail's *from: Natalie Oh
   &lt;Natalie_Oh@kwsh.org.sg&gt;*) alone or with the signature and the sender's address goes on
   the contact. Your own To/Cc addresses are never used; a contact already saved is updated.
-- **Card photo on the contact** — the scanned card is stored with your Tapcard account
+- **Card photo on the contact** — the scanned card is stored with your LahLah Card account
   (`/api/mobile/contacts/{id}/card-image`) and cached on the phone, so it shows on a new
   iPhone, on Android and on the website.
 - **No duplicates** — a scan is matched against your contacts and leads by email, phone or
@@ -94,7 +94,7 @@ the top of the list ("You just took a screenshot — Add").
   next Tuesday at 3pm for an hour about Copilot training"*: on-device speech recognition and
   Apple Intelligence fill in the contact (from your Contacts), priority, tags, date, duration
   and topic. Everything else is a tap; ✕ clears a wrong dictation so you can say it again.
-- **Siri** — *"Add an opportunity in Tapcard"* or *"Set an appointment in Tapcard"* opens
+- **Siri** — *"Add an opportunity in LahLah Card"* or *"Set an appointment in LahLah Card"* opens
   Planner listening.
 
 ### Analytics & About
@@ -134,8 +134,8 @@ the top of the list ("You just took a screenshot — Add").
 | **Scanning / OCR** | AVFoundation + Vision (`VNDetectDocumentSegmentationRequest`, `VNRecognizeTextRequest`); Apple Intelligence (FoundationModels, iOS 26+) refines the parsed fields; email-signature screenshots via `SignatureReader` |
 | **Voice** | Speech framework (on-device recognition, stops on a pause), FoundationModels to read the sentence, `NSDataDetector` for dates; App Intents / App Shortcuts for Siri |
 | **State** | `@Observable` view models, `@MainActor` isolation |
-| **Networking** | `URLSession` async/await → Tapcard REST API |
-| **Storage** | Your Tapcard account (cards, contacts, card photos, settings); Keychain (session); Application Support (card photo cache) |
+| **Networking** | `URLSession` async/await → LahLah Card REST API |
+| **Storage** | Your LahLah Card account (cards, contacts, card photos, settings); Keychain (session); Application Support (card photo cache) |
 | **QR** | Core Image `CIQRCodeGenerator` |
 | **Project gen** | XcodeGen (`project.yml`) |
 
@@ -165,7 +165,7 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
 
 ## Backend contract
 
-The app talks to one endpoint on the [Tapcard](https://tapcard.tertiaryinfotech.com) platform
+The app talks to one endpoint on the [LahLah Card](https://tapcard.tertiaryinfotech.com) platform
 (Next.js + Prisma + PostgreSQL on Coolify):
 
 ```
@@ -175,7 +175,7 @@ POST /api/mobile/onboard
 ```
 
 It finds-or-creates the account from the card's email and publishes the digital card in a
-single round-trip, persisting to the same database the Tapcard web app uses. After sign-in the
+single round-trip, persisting to the same database the LahLah Card web app uses. After sign-in the
 app uses the bearer-token `/api/mobile/*` routes (cards, contacts and card images, leads,
 planner, settings, analytics, LinkedIn connect), the same data the website shows. Planner
 opportunities are `/api/mobile/tasks` (with `priority`, `tags`, `contactId`) and appointments
@@ -213,7 +213,7 @@ xcodebuild -project Tapcard.xcodeproj -scheme Tapcard \
   sentence is read by the on-device Apple Intelligence model; only the resulting opportunity
   or appointment is saved to your account.
 - Only the card you publish (your name, contact details and email) — and the contacts you
-  choose to save from other people's cards, with their card photos — are sent to your Tapcard account; `PrivacyInfo.xcprivacy` declares this as app-functionality data, not tracking.
+  choose to save from other people's cards, with their card photos — are sent to your LahLah Card account; `PrivacyInfo.xcprivacy` declares this as app-functionality data, not tracking.
 - Full policy: [tapcard.tertiaryinfotech.com/privacy](https://tapcard.tertiaryinfotech.com/privacy)
   — linked from the About tab and from the App Store listing.
 
@@ -223,7 +223,7 @@ xcodebuild -project Tapcard.xcodeproj -scheme Tapcard \
 
 **[Tertiary Infotech Academy Pte Ltd](https://www.tertiaryinfotech.com/)**
 
-Companion iOS client for the [Tapcard](https://tapcard.tertiaryinfotech.com) digital
+Companion iOS client for the [LahLah Card](https://tapcard.tertiaryinfotech.com) digital
 business-card + CRM platform.
 
-[Download Tapcard on the App Store](https://apps.apple.com/us/app/tertiary-tapcard/id6780261599)
+[Download LahLah Card on the App Store](https://apps.apple.com/us/app/tertiary-tapcard/id6780261599)

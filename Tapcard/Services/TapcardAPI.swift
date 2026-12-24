@@ -33,7 +33,7 @@ extension Notification.Name {
     static let tapcardSessionExpired = Notification.Name("tapcard.sessionExpired")
 }
 
-/// Thin client for the Tapcard backend deployed on Coolify.
+/// Thin client for the LahLah Card backend deployed on Coolify.
 enum TapcardAPI {
     /// POST the scanned + edited card to `/api/mobile/onboard`. The backend
     /// finds-or-creates the account and publishes the digital card, persisting

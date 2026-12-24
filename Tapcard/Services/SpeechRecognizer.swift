@@ -41,7 +41,7 @@ final class SpeechRecognizer {
         cancel()
         transcript = ""
         guard await Self.authorize() else {
-            phase = .unavailable("Allow Microphone and Speech Recognition for Tapcard in Settings to speak instead of typing.")
+            phase = .unavailable("Allow Microphone and Speech Recognition for LahLah Card in Settings to speak instead of typing.")
             return
         }
         guard let recognizer, recognizer.isAvailable else {

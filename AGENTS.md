@@ -4,14 +4,14 @@ Guidance for Codex when working in this repository.
 
 ## Project
 
-**Tapcard** — a native iOS app (Swift 6 / SwiftUI / iOS 18+, MVVM) that turns a paper
+**LahLah Card** — a native iOS app (Swift 6 / SwiftUI / iOS 18+, MVVM) that turns a paper
 business card into a shareable **digital business card**. Scan a card with VisionKit, extract
 the contact details on-device with Vision OCR, then create an account and publish a public
-card via the Tapcard backend (Next.js on Coolify) at `https://tapcard.tertiaryinfotech.com`.
+card via the LahLah Card backend (Next.js on Coolify) at `https://tapcard.tertiaryinfotech.com`.
 
-- Bundle ID: `com.tertiaryinfotech.tapcard` · App Store name: **Tapcard**
+- Bundle ID: `com.tertiaryinfotech.tapcard` · App Store name: **LahLah Card**
 - Team: `GU9WTSTX9M` (Tertiary Infotech) · App Store Connect App ID: _(set after creation)_
-- Backend repo: `../../tertiary/business-cards` (API route `POST /api/mobile/onboard`).
+- Backend repo: `~/projects/tertiary/lahlahcard` (GitHub `alfredang/lahlahcard`) (API route `POST /api/mobile/onboard`).
 
 ## Build & run
 

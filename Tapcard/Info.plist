@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Tapcard</string>
+	<string>LahLah Card</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -38,15 +38,15 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Allow camera access to scan business cards.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Tapcard adds the people you save to your iPhone Contacts, so their names show in WhatsApp, Phone and Messages.</string>
+	<string>LahLah Card adds the people you save to your iPhone Contacts, so their names show in WhatsApp, Phone and Messages.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Use Face ID to securely unlock your Tapcard account on this device.</string>
+	<string>Use Face ID to securely unlock your LahLah Card account on this device.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Tapcard listens when you tap the mic, so you can say an opportunity or appointment instead of typing.</string>
+	<string>LahLah Card listens when you tap the mic, so you can say an opportunity or appointment instead of typing.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow photo access to add a contact from a business card photo or a screenshot of an email signature.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Tapcard turns what you say into opportunities and appointments, on your iPhone.</string>
+	<string>LahLah Card turns what you say into opportunities and appointments, on your iPhone.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>

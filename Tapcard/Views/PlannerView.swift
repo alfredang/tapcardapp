@@ -82,7 +82,7 @@ struct PlannerView: View {
         }
     }
 
-    /// "Hey Siri, add an opportunity in Tapcard" lands here, listening.
+    /// "Hey Siri, add an opportunity in LahLah Card" lands here, listening.
     private func handleVoiceLaunch() {
         guard let request = voiceLaunch.request else { return }
         voiceLaunch.request = nil

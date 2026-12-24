@@ -16,7 +16,7 @@ struct RootView: View {
                 Image(systemName: BiometricAuthService.label == "Touch ID" ? "touchid" : "faceid")
                     .font(.system(size: 64)).foregroundStyle(Theme.primary)
                 Text("Welcome back").font(.largeTitle.bold())
-                Text("Unlock your Tapcard account with \(BiometricAuthService.label).")
+                Text("Unlock your LahLah Card account with \(BiometricAuthService.label).")
                     .foregroundStyle(Theme.mutedForeground).multilineTextAlignment(.center)
                 if let unlockError { Text(unlockError).font(.footnote).foregroundStyle(.red) }
                 Button {
@@ -46,7 +46,7 @@ struct RootView: View {
                 AboutView()
                     .tabItem { Label("About", systemImage: "info.circle") }.tag(4)
             }
-            // Siri / Shortcuts: "Add an opportunity in Tapcard" opens Planner listening.
+            // Siri / Shortcuts: "Add an opportunity in LahLah Card" opens Planner listening.
             .onChange(of: voiceLaunch.request) { _, request in if request != nil { tab = 2 } }
             .onAppear { if voiceLaunch.request != nil { tab = 2 } }
             .task {
