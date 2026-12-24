@@ -11,7 +11,7 @@ card via the LahLah Card backend (Next.js on Coolify) at `https://tapcard.tertia
 
 - Bundle ID: `com.tertiaryinfotech.tapcard` · App Store name: **LahLah Card**
 - Team: `GU9WTSTX9M` (Tertiary Infotech) · App Store Connect App ID: _(set after creation)_
-- Backend repo: `~/projects/tertiary/lahlahcard` (GitHub `alfredang/lahlahcard`) (API route `POST /api/mobile/onboard`).
+- Backend repo: `~/projects/tertiary/lahlahcard` (GitHub `alfredang/tapcard`; rename it only together with Coolify's repo setting, see its docs/DEPLOYMENT.md) (API route `POST /api/mobile/onboard`).
 
 ## Build & run
 
