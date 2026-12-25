@@ -65,6 +65,10 @@ Resources/    Assets.xcassets (AppIcon, AccentColor), PrivacyInfo.xcprivacy
   (`AppAppearance`, `@AppStorage`). This replaces the earlier light-only rule. `Theme`
   colours are dynamic (`Color(light:dark:)`); card designs use `Theme.Light` and fixed hex
   so they never change with the app. Don't use `preferredColorScheme` below the root.
+  Signed-out screens (welcome, sign-in) are light under System; only a chosen Dark makes them
+  dark (`AppAppearance.shown(signedOut:)`, user rule 26 Dec 2026; Android `Appearance.shown`).
+- **Welcome hero**: `Components/HeroBanner.swift` (drawn sample business cards, LahLah family
+  style). Android twin: `ui/HeroBanner.kt`; keep the text and layout the same.
 - **Card photos** (1.7.0): a scanned contact's card photo is stored with the account
   (`PUT/GET/DELETE /api/mobile/contacts/{id}/card-image`, raw JPEG ≤1600 px) and cached in
   Application Support by `CardImageStore`. A contact's `cardImageAt` (ISO) versions it;

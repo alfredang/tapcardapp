@@ -36,6 +36,9 @@ struct AboutView: View {
                     Link(destination: Constants.privacyPolicyURL) {
                         Label("Privacy Policy", systemImage: "hand.raised.fill")
                     }
+                    Link(destination: Constants.termsURL) {
+                        Label("Terms of Service", systemImage: "doc.text.fill")
+                    }
                 }
 
                 Section {

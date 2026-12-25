@@ -29,4 +29,6 @@ enum Constants {
     static let supportURL = URL(string: "https://www.tertiaryinfotech.com")!
     /// Also set as the App Store listing's Privacy Policy URL.
     static let privacyPolicyURL = URL(string: "https://tapcard.tertiaryinfotech.com/privacy")!
+    /// The company Terms page, linked by every LahLah app.
+    static let termsURL = URL(string: "https://www.tertiaryinfotech.com/terms")!
 }

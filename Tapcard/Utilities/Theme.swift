@@ -144,6 +144,12 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What to show now. The welcome and sign-in screens are light unless the
+    /// user picked Dark; "System" follows the iPhone only once signed in.
+    func shown(signedOut: Bool) -> AppAppearance {
+        self == .system && signedOut ? .light : self
+    }
+
     var colorScheme: ColorScheme? {
         switch self {
         case .system: nil

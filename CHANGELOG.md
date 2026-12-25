@@ -3,6 +3,17 @@
 All notable changes to LahLah Card (iOS, called Tapcard before 1.9.0) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
+## [1.9.1] — 2026-12-26 · build 27
+
+### What's new
+- A new welcome screen: a banner that shows a personal business card and what the app does.
+- The welcome and sign-in screens are now light by default. Choose Dark in Settings > Appearance to keep them dark.
+- About now links to the Terms of Service.
+
+### Changed
+- `HeroBanner` (LahLah family style, as in LahLah Passport Photo) replaces the sparkles tile and headline on `WelcomeView`; the page scrolls on small iPhones and is a 680 pt column on iPad.
+- `AppAppearance.shown(signedOut:)`: "System" shows light while signed out and follows the iPhone once signed in.
+
 ## [1.9.0] — 2026-12-24 · build 26
 
 ### What's new

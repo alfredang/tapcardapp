@@ -26,9 +26,9 @@ sets up your account, and publishes a live digital card with a QR code — backe
 
 ![LahLah Card screens](screenshots/hero.png)
 
-| Your card | Designs | Share by QR |
-|---|---|---|
-| ![Home](screenshots/home-cards.png) | ![Designs](screenshots/designs.png) | ![Result](screenshots/result.png) |
+| Welcome | Your card | Designs | Share by QR |
+|---|---|---|---|
+| ![Welcome](screenshots/welcome.png) | ![Home](screenshots/home-cards.png) | ![Designs](screenshots/designs.png) | ![Result](screenshots/result.png) |
 
 ---
 
@@ -122,7 +122,7 @@ the top of the list ("You just took a screenshot — Add").
   (`ASWebAuthenticationSession`, callback `tapcard://linkedin`) and puts the photo on your
   card. Shown only when the server has LinkedIn sign-in configured.
 - **Stay signed in** — every launch, 3, 7 (default) or 30 days; Face ID unlocks when it lapses.
-- **Appearance** — System, Light or Dark.
+- **Appearance** — System, Light or Dark. The welcome and sign-in screens are light unless you pick Dark.
 
 ---
 
@@ -215,7 +215,8 @@ xcodebuild -project Tapcard.xcodeproj -scheme Tapcard \
 - Only the card you publish (your name, contact details and email) — and the contacts you
   choose to save from other people's cards, with their card photos — are sent to your LahLah Card account; `PrivacyInfo.xcprivacy` declares this as app-functionality data, not tracking.
 - Full policy: [tapcard.tertiaryinfotech.com/privacy](https://tapcard.tertiaryinfotech.com/privacy)
-  — linked from the About tab and from the App Store listing.
+  — linked from the About tab and from the App Store listing, next to the
+  [Terms of Service](https://www.tertiaryinfotech.com/terms).
 
 ---
 

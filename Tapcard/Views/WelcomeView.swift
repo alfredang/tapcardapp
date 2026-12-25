@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// First-run landing — a native take on the website's hero: brand mark,
-/// "Replace paper cards with smart digital cards" headline with gradient
-/// words, feature rows, and a gradient "Create free card" CTA.
+/// First-run landing: the LahLah hero banner (a personal business card),
+/// feature rows, and a gradient "Create free card" CTA. Light by default,
+/// see `AppAppearance.shown(signedOut:)`.
 struct WelcomeView: View {
     @Environment(AccountStore.self) private var account
     @State private var authMode: AuthView.Mode?
@@ -10,47 +10,14 @@ struct WelcomeView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Spacer()
-
-                // Brand mark — gradient tile + sparkles, as on the site header.
-                ZStack {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .fill(Theme.gradientPrimary)
-                        .frame(width: 104, height: 104)
-                        .shadow(color: Theme.primary.opacity(0.35), radius: 24, y: 12)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 48, weight: .semibold))
-                        .foregroundStyle(.white)
+                // Centred; scrolls only when it has to (small iPhones, large text).
+                GeometryReader { geo in
+                    ScrollView {
+                        content.frame(maxWidth: .infinity, minHeight: geo.size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
                 }
-                .padding(.bottom, 24)
-
-                // The hero headline, with the site's gradient-tinted words.
-                (Text("Replace paper cards with ")
-                    .foregroundStyle(Theme.foreground)
-                 + Text("smart ")
-                    .foregroundStyle(Theme.primary)
-                 + Text("digital cards")
-                    .foregroundStyle(Theme.accent))
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .multilineTextAlignment(.center)
-
-                Text("Create, share, capture leads and publish a professional card in under two minutes.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mutedForeground)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 8)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    featureRow("camera.viewfinder", "Scan paper cards with on-device OCR")
-                    featureRow("qrcode", "Share your card by QR code in seconds")
-                    featureRow("person.2.fill", "Keep leads and contacts in one place")
-                    featureRow("chart.bar.fill", "See views, taps and leads for your card")
-                }
-                .padding(20)
-                .surfaceCard()
-                .padding(.top, 28)
-
-                Spacer()
 
                 if let notice = account.sessionNotice {
                     Label(notice, systemImage: "lock.rotation")
@@ -60,7 +27,8 @@ struct WelcomeView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.accent.opacity(0.14),
                                     in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                        .padding(.bottom, 12)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 12)
                 }
 
                 VStack(spacing: 12) {
@@ -70,9 +38,13 @@ struct WelcomeView: View {
                     Button("Log in") { authMode = .logIn }
                         .buttonStyle(OutlineButtonStyle())
                 }
-                .padding(.bottom, 8)
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
             }
-            .padding(24)
+            .padding(.bottom, 16)
+            // iPad: a readable column, not edge to edge.
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
             .tapcardBackground()
             .navigationDestination(item: $authMode) { mode in
                 AuthView(mode: mode)
@@ -84,8 +56,31 @@ struct WelcomeView: View {
         }
     }
 
+    private var content: some View {
+        VStack(spacing: 16) {
+            GradientText(text: "LahLah Card",
+                         font: .system(.title2, design: .rounded, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+
+            HeroBanner()
+
+            VStack(alignment: .leading, spacing: 12) {
+                featureRow("camera.viewfinder", "Scan paper cards with on-device OCR")
+                featureRow("qrcode", "Share your card by QR code in seconds")
+                featureRow("person.2.fill", "Keep leads and contacts in one place")
+                featureRow("chart.bar.fill", "See views, taps and leads for your card")
+            }
+            .padding(.vertical, 18)
+            .padding(.horizontal, 16)
+            .surfaceCard()
+        }
+        // Inside the scroll view, so it doesn't clip the shadows.
+        .padding(.horizontal, 24)
+        .padding(.vertical, 8)
+    }
+
     private func featureRow(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.primary)

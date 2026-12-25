@@ -7,6 +7,11 @@ struct TapcardApp: App {
     @State private var planner = PlannerStore()
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
+    /// Matches RootView's routing: the welcome screen shows when neither holds.
+    private var shownAppearance: AppAppearance {
+        appearance.shown(signedOut: !account.isSignedIn && !account.needsBiometricUnlock)
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -16,9 +21,9 @@ struct TapcardApp: App {
                 .tint(Theme.primary)
                 .onOpenURL { url in GIDSignIn.sharedInstance.handle(url) }
                 // Settings → Appearance: System (the default), Light or Dark.
-                .preferredColorScheme(appearance.colorScheme)
-                .onAppear { appearance.applyToWindows() }
-                .onChange(of: appearance) { _, new in new.applyToWindows() }
+                .preferredColorScheme(shownAppearance.colorScheme)
+                .onAppear { shownAppearance.applyToWindows() }
+                .onChange(of: shownAppearance) { _, new in new.applyToWindows() }
         }
     }
 }

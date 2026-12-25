@@ -123,5 +123,9 @@ final class SessionExpiryTests: XCTestCase {
         XCTAssertEqual(AppAppearance.light.colorScheme, .light)
         XCTAssertEqual(AppAppearance.dark.colorScheme, .dark)
         XCTAssertEqual(AppAppearance(rawValue: "") ?? .system, .system)
+        // The welcome screen is light by default; a chosen Dark still wins.
+        XCTAssertEqual(AppAppearance.system.shown(signedOut: true), .light)
+        XCTAssertEqual(AppAppearance.dark.shown(signedOut: true), .dark)
+        XCTAssertEqual(AppAppearance.system.shown(signedOut: false), .system)
     }
 }
